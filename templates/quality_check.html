@@ -1,0 +1,452 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Quality Workbench | ElephantBook</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+    <style>
+        .quality-container {
+            max-width: 950px;
+            margin: 35px auto;
+            padding: 25px;
+        }
+
+        .quality-card {
+            background: white;
+            padding: 25px;
+            border-radius: 14px;
+            box-shadow: 0 4px 18px rgba(0,0,0,0.08);
+            margin-top: 20px;
+        }
+
+        .quality-form {
+            display: grid;
+            gap: 18px;
+        }
+
+        .quality-form label {
+            font-weight: 600;
+        }
+
+        .quality-form select,
+        .quality-form input,
+        .quality-form textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            margin-top: 7px;
+            box-sizing: border-box;
+        }
+
+        .quality-form textarea {
+            min-height: 65px;
+            resize: vertical;
+        }
+
+        .quality-preview {
+            width: 100%;
+            max-height: 350px;
+            object-fit: contain;
+            background: #f1f1f1;
+            border-radius: 10px;
+            margin-top: 15px;
+        }
+
+        .quality-button {
+            padding: 13px;
+            border: none;
+            border-radius: 8px;
+            background: #176b4d;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .quality-button:hover {
+            background: #10553c;
+        }
+
+        .rule-note {
+            background: #f1f5f9;
+            padding: 15px;
+            border-radius: 8px;
+            line-height: 1.6;
+        }
+
+        .quality-results {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8fafc;
+            border-radius: 10px;
+        }
+
+        .quality-results li {
+            margin: 10px 0;
+        }
+
+        .ready {
+            color: #198754;
+            font-weight: bold;
+        }
+
+        .limited {
+            color: #b7791f;
+            font-weight: bold;
+        }
+
+        .retake {
+            color: #dc3545;
+            font-weight: bold;
+        }
+
+        .preview-message {
+            color: #666;
+            margin-top: 12px;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-top: 20px;
+            color: #176b4d;
+            text-decoration: none;
+            font-weight: bold;
+        }
+
+        .rating-group {
+            padding: 15px;
+            border: 1px solid #e1e1e1;
+            border-radius: 10px;
+        }
+
+        .rating-group label {
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .reason-field {
+            display: none;
+        }
+
+        .individual-reason {
+            color: #555;
+            margin-left: 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="quality-container">
+
+    <h1>Elephant Image Quality Workbench</h1>
+
+    <p>Inspect the photograph and rate its quality using the four review checks.</p>
+
+    <div class="rule-note">
+        <strong>Quality status rules</strong>
+        <ul>
+            <li>All four Good = Ready to Compare.</li>
+            <li>At least one Limited and no Poor = Limited Evidence.</li>
+            <li>Any one Poor = Retake.</li>
+        </ul>
+        Only Ready to Compare is approved for comparison.
+    </div>
+
+    <div class="quality-card">
+
+        <h2>Review Photograph</h2>
+
+        <form method="POST"
+              action="{{ url_for('quality_check_page') }}"
+              class="quality-form">
+
+            <div>
+                <label for="elephantSelect">Select Elephant</label>
+                <select name="elephant_id" id="elephantSelect" required>
+                    <option value="">Choose an elephant</option>
+
+                    {% for elephant in elephants %}
+                    <option value="{{ elephant['elephant_id'] }}"
+                        {% if selected_elephant_id == elephant['elephant_id'] %}
+                        selected
+                        {% endif %}>
+                        {{ elephant['elephant_id'] }}
+                        ({{ elephant['data_status'] }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label for="imageSlot">Select Photograph</label>
+                <select name="image_slot" id="imageSlot" required>
+                    <option value="">Choose image view</option>
+                    <option value="left">Left View</option>
+                    <option value="right">Right View</option>
+                    <option value="front">Front View</option>
+                </select>
+            </div>
+
+            <div>
+                <label>Photograph Preview</label>
+                <img id="imagePreview"
+                     class="quality-preview"
+                     alt="Selected elephant photograph"
+                     style="display:none;">
+
+                <p id="previewMessage" class="preview-message">
+                    Select an elephant and photograph view to preview.
+                </p>
+            </div>
+
+            <div>
+                <label for="reviewer">Reviewer Name</label>
+                <input type="text"
+                       name="reviewer"
+                       id="reviewer"
+                       required
+                       placeholder="Enter reviewer name">
+            </div>
+
+            <div class="rating-group">
+                <label for="sharpnessRating">1. Sharpness</label>
+                <select name="sharpness_rating"
+                        id="sharpnessRating"
+                        required>
+                    <option value="">Choose rating</option>
+                    <option value="Good">Good</option>
+                    <option value="Limited">Limited</option>
+                    <option value="Poor">Poor</option>
+                </select>
+
+                <div class="reason-field" id="sharpnessReason">
+                    <label>Reason for sharpness rating</label>
+                    <textarea name="sharpness_reason"
+                              placeholder="Example: Face is slightly blurred"></textarea>
+                </div>
+            </div>
+
+            <div class="rating-group">
+                <label for="angleRating">2. Viewing Angle</label>
+                <select name="angle_rating"
+                        id="angleRating"
+                        required>
+                    <option value="">Choose rating</option>
+                    <option value="Good">Good</option>
+                    <option value="Limited">Limited</option>
+                    <option value="Poor">Poor</option>
+                </select>
+
+                <div class="reason-field" id="angleReason">
+                    <label>Reason for viewing-angle rating</label>
+                    <textarea name="angle_reason"
+                              placeholder="Example: Side features are not fully visible"></textarea>
+                </div>
+            </div>
+
+            <div class="rating-group">
+                <label for="lightingRating">3. Lighting</label>
+                <select name="lighting_rating"
+                        id="lightingRating"
+                        required>
+                    <option value="">Choose rating</option>
+                    <option value="Good">Good</option>
+                    <option value="Limited">Limited</option>
+                    <option value="Poor">Poor</option>
+                </select>
+
+                <div class="reason-field" id="lightingReason">
+                    <label>Reason for lighting rating</label>
+                    <textarea name="lighting_reason"
+                              placeholder="Example: Shadow hides some details"></textarea>
+                </div>
+            </div>
+
+            <div class="rating-group">
+                <label for="occlusionRating">4. Occlusion</label>
+                <select name="occlusion_rating"
+                        id="occlusionRating"
+                        required>
+                    <option value="">Choose rating</option>
+                    <option value="Good">Good</option>
+                    <option value="Limited">Limited</option>
+                    <option value="Poor">Poor</option>
+                </select>
+
+                <div class="reason-field" id="occlusionReason">
+                    <label>Reason for occlusion rating</label>
+                    <textarea name="occlusion_reason"
+                              placeholder="Example: Body partly hidden by a tree"></textarea>
+                </div>
+            </div>
+
+            <button type="submit" class="quality-button">
+                Submit Quality Review
+            </button>
+
+        </form>
+    </div>
+
+    <div class="quality-card">
+        <h3>How to Assess the Four Checks</h3>
+        <ul>
+            <li><strong>Sharpness:</strong> Check focus, blur and visible detail.</li>
+            <li><strong>Viewing Angle:</strong> Check whether the required features are visible.</li>
+            <li><strong>Lighting:</strong> Check brightness, shadows and glare.</li>
+            <li><strong>Occlusion:</strong> Check whether trees, objects or other animals hide features.</li>
+        </ul>
+        <p>Use Good, Limited or Poor for every check. Do not guess details that cannot be assessed.</p>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="quality-notification {{ category }}">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endwith %}
+
+    <div class="quality-card">
+        <h2>Quality Check Results</h2>
+
+        {% if quality_results %}
+            {% for result in quality_results %}
+                <div class="quality-results">
+
+                    <h3>{{ result['elephant_id'] }} - {{ result['image_slot']|title }} View</h3>
+
+                    <p><strong>Reviewer:</strong> {{ result['reviewer'] }}</p>
+                    <p><strong>Review date:</strong> {{ result['review_date'] }}</p>
+
+                    <p><strong>Sharpness:</strong> {{ result['sharpness_result'] }}</p>
+                    <p class="individual-reason">
+                        <strong>Sharpness reason:</strong>
+                        {{ result['sharpness_reason'] or 'No issue' }}
+                    </p>
+
+                    <p><strong>Viewing Angle:</strong> {{ result['angle_rating'] }}</p>
+                    <p class="individual-reason">
+                        <strong>Viewing angle reason:</strong>
+                        {{ result['angle_reason'] or 'No issue' }}
+                    </p>
+
+                    <p><strong>Lighting:</strong> {{ result['lighting_result'] }}</p>
+                    <p class="individual-reason">
+                        <strong>Lighting reason:</strong>
+                        {{ result['lighting_reason'] or 'No issue' }}
+                    </p>
+
+                    <p><strong>Occlusion:</strong> {{ result['occlusion_rating'] }}</p>
+                    <p class="individual-reason">
+                        <strong>Occlusion reason:</strong>
+                        {{ result['occlusion_reason'] or 'No issue' }}
+                    </p>
+
+                    <h3>Final Status</h3>
+
+                    {% if result['final_status'] == 'Ready to Compare' %}
+                        <p class="ready">✓ Ready to Compare</p>
+                    {% elif result['final_status'] == 'Limited Evidence' %}
+                        <p class="limited">⚠ Limited Evidence</p>
+                    {% else %}
+                        <p class="retake">✕ Retake</p>
+                    {% endif %}
+
+                    <p><strong>Overall Reason:</strong> {{ result['reason'] }}</p>
+
+                    <hr>
+                </div>
+            {% endfor %}
+        {% else %}
+            <p>No quality reviews performed yet.</p>
+        {% endif %}
+    </div>
+
+    <a href="{{ url_for('dashboard') }}" class="back-link">
+        ← Back to Dashboard
+    </a>
+
+</div>
+
+<div id="elephantImageData" hidden>
+    {% for elephant in elephants %}
+    <div class="elephant-image-record"
+         data-elephant-id="{{ elephant['elephant_id'] }}"
+         data-left="{{ url_for('static', filename='uploads/' ~ elephant['left_image']) if elephant['left_image'] else '' }}"
+         data-right="{{ url_for('static', filename='uploads/' ~ elephant['right_image']) if elephant['right_image'] else '' }}"
+         data-front="{{ url_for('static', filename='uploads/' ~ elephant['front_image']) if elephant['front_image'] else '' }}">
+    </div>
+    {% endfor %}
+</div>
+
+<script>
+    const elephantSelect = document.getElementById("elephantSelect");
+    const imageSlot = document.getElementById("imageSlot");
+    const imagePreview = document.getElementById("imagePreview");
+    const previewMessage = document.getElementById("previewMessage");
+    const imageRecords = document.querySelectorAll(".elephant-image-record");
+
+    function updatePreview() {
+        const elephantId = elephantSelect.value;
+        const slot = imageSlot.value;
+        let imagePath = "";
+
+        imageRecords.forEach(function(record) {
+            if (record.dataset.elephantId === elephantId) {
+                imagePath = record.dataset[slot] || "";
+            }
+        });
+
+        if (imagePath) {
+            imagePreview.src = imagePath;
+            imagePreview.style.display = "block";
+            previewMessage.textContent = "";
+        } else {
+            imagePreview.removeAttribute("src");
+            imagePreview.style.display = "none";
+            previewMessage.textContent =
+                elephantId && slot
+                ? "No photograph available in this slot."
+                : "Select an elephant and photograph view to preview.";
+        }
+    }
+
+    elephantSelect.addEventListener("change", updatePreview);
+    imageSlot.addEventListener("change", updatePreview);
+    updatePreview();
+
+    function setupReason(ratingId, reasonId) {
+        const rating = document.getElementById(ratingId);
+        const reasonBox = document.getElementById(reasonId);
+        const textarea = reasonBox.querySelector("textarea");
+
+        function update() {
+            const needsReason =
+                rating.value === "Limited" || rating.value === "Poor";
+
+            reasonBox.style.display = needsReason ? "block" : "none";
+            textarea.required = needsReason;
+
+            if (!needsReason) {
+                textarea.value = "";
+            }
+        }
+
+        rating.addEventListener("change", update);
+        update();
+    }
+
+    setupReason("sharpnessRating", "sharpnessReason");
+    setupReason("angleRating", "angleReason");
+    setupReason("lightingRating", "lightingReason");
+    setupReason("occlusionRating", "occlusionReason");
+</script>
+
+</body>
+</html>

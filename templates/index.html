@@ -1,0 +1,187 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Elephant Catalogue | Atria Foundation</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <div class="sidebar">
+        <h2>🐘 ElephantBook</h2>
+        <p class="project-name">Atria Foundation</p>
+
+        <nav>
+            <a href="/" class="active">Dashboard</a>
+            <a href="/add">Add Elephant</a>
+        </nav>
+
+        <p class="sidebar-footer">Team Delta</p>
+    </div>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <h1>Elephant Catalogue</h1>
+                <p>Manage and review individual elephant records.</p>
+            </div>
+
+            <span class="status-label">SIMULATED DATA</span>
+        </header>
+
+        <!-- Flash Messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <p class="form-message {{ category }}">
+                        {{ message }}
+                    </p>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <section class="welcome">
+            <h2>Welcome to ElephantBook</h2>
+            <p>
+                A simple catalogue to organise elephant reference images,
+                physical characteristics and sighting histories.
+            </p>
+        </section>
+
+        <!-- Dashboard Statistics -->
+        <section class="stats">
+
+            <div class="stat-card">
+                <h3>Total Elephants</h3>
+                <p>{{ total_elephants }}</p>
+            </div>
+
+            <div class="stat-card">
+                <h3>Reference Images</h3>
+                <p>{{ total_images }}</p>
+            </div>
+
+            <div class="stat-card">
+                <h3>Sightings Recorded</h3>
+                <p>{{ total_sightings }}</p>
+            </div>
+
+        </section>
+
+        <!-- Elephant Records -->
+        <section class="catalogue-section">
+
+            <div class="section-heading">
+                <div>
+                    <h2>Elephant Records</h2>
+                    <p>Available catalogue entries</p>
+                </div>
+
+                <a href="/add" class="add-button">
+                    + Add Elephant
+                </a>
+            </div>
+
+            <div class="table-container">
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Elephant ID</th>
+                            <th>Left View</th>
+                            <th>Right View</th>
+                            <th>Front View</th>
+                            <th>Ear</th>
+                            <th>Scar</th>
+                            <th>Tail</th>
+                            <th>Tusk</th>
+                            <th>Data Status</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for elephant in elephants %}
+
+                        <tr>
+                            <td>{{ elephant['elephant_id'] }}</td>
+
+                            <!-- Left Image -->
+                            <td>
+                                {% if elephant['left_image'] %}
+                                    <img
+                                        src="{{ url_for('static', filename='uploads/' ~ elephant['left_image']) }}"
+                                        alt="Left view of {{ elephant['elephant_id'] }}"
+                                        style="width:90px; height:70px; object-fit:cover; border-radius:8px;">
+                                {% else %}
+                                    <span>Missing</span>
+                                {% endif %}
+                            </td>
+
+                            <!-- Right Image -->
+                            <td>
+                                {% if elephant['right_image'] %}
+                                    <img
+                                        src="{{ url_for('static', filename='uploads/' ~ elephant['right_image']) }}"
+                                        alt="Right view of {{ elephant['elephant_id'] }}"
+                                        style="width:90px; height:70px; object-fit:cover; border-radius:8px;">
+                                {% else %}
+                                    <span>Missing</span>
+                                {% endif %}
+                            </td>
+
+                            <!-- Front Image -->
+                            <td>
+                                {% if elephant['front_image'] %}
+                                    <img
+                                        src="{{ url_for('static', filename='uploads/' ~ elephant['front_image']) }}"
+                                        alt="Front view of {{ elephant['elephant_id'] }}"
+                                        style="width:90px; height:70px; object-fit:cover; border-radius:8px;">
+                                {% else %}
+                                    <span>Missing</span>
+                                {% endif %}
+                            </td>
+
+                            <td>{{ elephant['ear_attribute'] }}</td>
+                            <td>{{ elephant['scar_attribute'] }}</td>
+                            <td>{{ elephant['tail_attribute'] }}</td>
+                            <td>{{ elephant['tusk_attribute'] }}</td>
+
+                            <td>
+                                <span class="simulated-tag">
+                                    {{ elephant['data_status'] }}
+                                </span>
+                            </td>
+                        </tr>
+
+                        {% else %}
+
+                        <tr>
+                            <td colspan="9">
+                                No elephant records found.
+                                Click Add Elephant to create your first record.
+                            </td>
+                        </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+                </table>
+
+            </div>
+
+        </section>
+
+    </main>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+
+</body>
+</html>

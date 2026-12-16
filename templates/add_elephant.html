@@ -1,0 +1,203 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Add Elephant | ElephantBook</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <div class="sidebar">
+        <h2>🐘 ElephantBook</h2>
+        <p class="project-name">Atria Foundation</p>
+
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/add" class="active">Add Elephant</a>
+        </nav>
+
+        <p class="sidebar-footer">Team Delta</p>
+    </div>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <h1>Add Elephant Record</h1>
+                <p>Enter reference information for an individual elephant.</p>
+            </div>
+
+            <span class="status-label">SIMULATED DATA</span>
+        </header>
+
+
+
+       <form id="elephantForm"
+      class="elephant-form"
+      method="POST"
+      enctype="multipart/form-data">
+
+            <section class="form-section">
+                <h2>1. Basic Information</h2>
+
+                <label for="elephant_id">Elephant ID</label>
+                <input
+                    type="text"
+                    id="elephant_id"
+                    name="elephant_id"
+                    placeholder="Example: ELE-TEST-002"
+                    required
+                >
+
+                <label for="data_status">Data Status</label>
+                <select id="data_status" name="data_status" required>
+                    <option value="SIMULATED">SIMULATED</option>
+                    <option value="AUTHORIZED">AUTHORIZED</option>
+                </select>
+                <p class="help-text">
+                    Use AUTHORIZED only after permission has been confirmed.
+                </p>
+            </section>
+
+            <section class="form-section">
+                <h2>2. Reference Images</h2>
+                <p class="help-text">
+                    Add the available reference views. Do not use unapproved images.
+                </p>
+
+                <div class="image-grid">
+
+                    <div class="image-slot">
+                        <label for="left_image">Left View</label>
+                        <input type="file" id="left_image"
+                               name="left_image" accept="image/*">
+                        <span id="left_preview" class="image-preview">
+                            Left view not provided
+                        </span>
+                    </div>
+
+                    <div class="image-slot">
+                        <label for="right_image">Right View</label>
+                        <input type="file" id="right_image"
+                               name="right_image" accept="image/*">
+                        <span id="right_preview" class="image-preview">
+                            Right view not provided
+                        </span>
+                    </div>
+
+                    <div class="image-slot">
+                        <label for="front_image">Front View</label>
+                        <input type="file" id="front_image"
+                               name="front_image" accept="image/*">
+                        <span id="front_preview" class="image-preview">
+                            Front view not provided
+                        </span>
+                    </div>
+
+                </div>
+            </section>
+
+            <section class="form-section">
+                <h2>3. Physical Characteristics</h2>
+
+                <div class="attribute-grid">
+
+                    <div>
+                        <label for="ear_attribute">Ear Characteristics</label>
+                        <select id="ear_attribute" name="ear_attribute">
+                            <option value="unknown">Unknown</option>
+                            <option value="not_visible">Not visible</option>
+                            <option value="notch">Notch</option>
+                            <option value="tear">Tear</option>
+                            <option value="folded">Folded</option>
+                            <option value="no_visible_mark">No visible mark</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="scar_attribute">Scar Characteristics</label>
+                        <select id="scar_attribute" name="scar_attribute">
+                            <option value="unknown">Unknown</option>
+                            <option value="not_visible">Not visible</option>
+                            <option value="present">Present</option>
+                            <option value="absent">Absent</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="tail_attribute">Tail Characteristics</label>
+                        <select id="tail_attribute" name="tail_attribute">
+                            <option value="unknown">Unknown</option>
+                            <option value="not_visible">Not visible</option>
+                            <option value="long">Long</option>
+                            <option value="short">Short</option>
+                            <option value="missing_hair">Missing hair</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="tusk_attribute">Tusk Characteristics</label>
+                        <select id="tusk_attribute" name="tusk_attribute">
+                            <option value="unknown">Unknown</option>
+                            <option value="not_visible">Not visible</option>
+                            <option value="both_visible">Both visible</option>
+                            <option value="left_only">Left only</option>
+                            <option value="right_only">Right only</option>
+                            <option value="absent">Absent</option>
+                        </select>
+                    </div>
+
+                </div>
+            </section>
+
+            <section class="form-section">
+                <h2>4. Sighting History</h2>
+
+                <label for="sighting_date">Sighting Date</label>
+                <input
+                    type="date"
+                    id="sighting_date"
+                    name="sighting_date"
+                >
+            </section>
+
+            <div class="form-actions">
+                <a href="/" class="cancel-button">Cancel</a>
+                <button type="submit" class="add-button">
+                    Save Elephant Record
+                </button>
+            </div>
+
+            <p id="formMessage" class="form-message" aria-live="polite"></p>
+
+        </form>
+
+    </main>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+
+<!-- Toast Notifications -->
+<div class="toast-container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="toast-message {{ category }}">
+                <span class="toast-icon">
+                    {% if category == 'success' %}✓{% else %}✕{% endif %}
+                </span>
+                <span>{{ message }}</span>
+                <button class="toast-close"
+                        onclick="this.parentElement.remove()">
+                    &times;
+                </button>
+            </div>
+        {% endfor %}
+    {% endwith %}
+</div>
+
+</body>
+</html>
