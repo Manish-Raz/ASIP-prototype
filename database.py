@@ -12,12 +12,13 @@ def get_connection():
 
 
 def add_column_if_missing(conn, table, column, definition):
-    columns = [
+    """Add a column only when it does not already exist."""
+    columns = {
         row["name"]
         for row in conn.execute(
             f"PRAGMA table_info({table})"
         ).fetchall()
-    ]
+    }
 
     if column not in columns:
         conn.execute(
@@ -28,224 +29,292 @@ def add_column_if_missing(conn, table, column, definition):
 def init_db():
     conn = get_connection()
 
-    # Existing elephant catalogue table
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS elephants (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            elephant_id TEXT UNIQUE NOT NULL,
-            data_status TEXT NOT NULL,
-            left_image TEXT,
-            right_image TEXT,
-            front_image TEXT,
-            ear_attribute TEXT,
-            scar_attribute TEXT,
-            tail_attribute TEXT,
-            tusk_attribute TEXT,
-            sighting_date TEXT
-        )
-    """)
+    try:
+        # Existing elephant catalogue. Do not delete existing records.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS elephants (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                elephant_id TEXT UNIQUE NOT NULL,
+                data_status TEXT NOT NULL,
+                left_image TEXT,
+                right_image TEXT,
+                front_image TEXT,
+                ear_attribute TEXT,
+                scar_attribute TEXT,
+                tail_attribute TEXT,
+                tusk_attribute TEXT,
+                sighting_date TEXT
+            )
+        """)
 
-    # Quality review table
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS image_quality_checks (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            elephant_id TEXT NOT NULL,
-            image_slot TEXT NOT NULL,
-            image_filename TEXT NOT NULL,
+        # Quality review history.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS image_quality_checks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                elephant_id TEXT NOT NULL,
+                image_slot TEXT NOT NULL,
+                image_filename TEXT NOT NULL,
 
-            sharpness_score REAL,
-            sharpness_result TEXT NOT NULL,
+                sharpness_score REAL,
+                sharpness_result TEXT NOT NULL DEFAULT 'Good',
 
-            angle_rating TEXT NOT NULL,
+                angle_rating TEXT NOT NULL DEFAULT 'Good',
 
-            brightness_score REAL,
-            contrast_score REAL,
-            lighting_result TEXT NOT NULL,
+                brightness_score REAL,
+                contrast_score REAL,
+                lighting_result TEXT NOT NULL DEFAULT 'Good',
 
-            occlusion_rating TEXT NOT NULL,
+                occlusion_rating TEXT NOT NULL DEFAULT 'Good',
 
-            sharpness_reason TEXT,
-            angle_reason TEXT,
-            lighting_reason TEXT,
-            occlusion_reason TEXT,
+                sharpness_reason TEXT,
+                angle_reason TEXT,
+                lighting_reason TEXT,
+                occlusion_reason TEXT,
 
-            reviewer TEXT,
-            review_date TEXT,
+                reviewer TEXT,
+                review_date TEXT,
 
-            final_status TEXT NOT NULL,
-            matching_allowed INTEGER NOT NULL DEFAULT 0,
-            reason TEXT,
+                final_status TEXT NOT NULL,
+                matching_allowed INTEGER NOT NULL DEFAULT 0,
+                reason TEXT,
 
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
 
-            FOREIGN KEY (elephant_id)
-                REFERENCES elephants(elephant_id),
+                FOREIGN KEY (elephant_id)
+                    REFERENCES elephants(elephant_id),
 
-            CHECK (
-                final_status IN (
-                    'Ready to Compare',
-                    'Limited Evidence',
-                    'Retake'
+                CHECK (
+                    final_status IN (
+                        'Ready to Compare',
+                        'Limited Evidence',
+                        'Retake'
+                    )
                 )
             )
-        )
-    """)
+        """)
 
-    # Safely update an older quality-check table.
-    # Existing review history is preserved.
-    new_columns = {
-        "sharpness_reason": "TEXT",
-        "angle_reason": "TEXT",
-        "lighting_reason": "TEXT",
-        "occlusion_reason": "TEXT",
-        "reviewer": "TEXT",
-        "review_date": "TEXT"
-    }
+        # Safe migrations for databases created by earlier versions.
+        # Existing rows and review history are preserved.
+        quality_columns = {
+            "sharpness_score": "REAL",
+            "sharpness_result": "TEXT NOT NULL DEFAULT 'Good'",
+            "angle_rating": "TEXT NOT NULL DEFAULT 'Good'",
+            "brightness_score": "REAL",
+            "contrast_score": "REAL",
+            "lighting_result": "TEXT NOT NULL DEFAULT 'Good'",
+            "occlusion_rating": "TEXT NOT NULL DEFAULT 'Good'",
+            "sharpness_reason": "TEXT",
+            "angle_reason": "TEXT",
+            "lighting_reason": "TEXT",
+            "occlusion_reason": "TEXT",
+            "reviewer": "TEXT",
+            "review_date": "TEXT",
+            "matching_allowed": "INTEGER NOT NULL DEFAULT 0",
+            "reason": "TEXT",
+            "created_at": "TEXT"
+        }
 
-    for column, definition in new_columns.items():
-        add_column_if_missing(
-            conn,
-            "image_quality_checks",
-            column,
-            definition
-        )
+        for column, definition in quality_columns.items():
+            add_column_if_missing(
+                conn,
+                "image_quality_checks",
+                column,
+                definition
+            )
 
-    conn.commit()
-    conn.close()
+        conn.commit()
+
+    finally:
+        conn.close()
 
 
 def add_elephant(data):
     conn = get_connection()
 
-    conn.execute("""
-        INSERT INTO elephants (
-            elephant_id, data_status,
-            left_image, right_image, front_image,
-            ear_attribute, scar_attribute,
-            tail_attribute, tusk_attribute,
-            sighting_date
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
-        data["elephant_id"],
-        data["data_status"],
-        data["left_image"],
-        data["right_image"],
-        data["front_image"],
-        data["ear_attribute"],
-        data["scar_attribute"],
-        data["tail_attribute"],
-        data["tusk_attribute"],
-        data["sighting_date"]
-    ))
+    try:
+        conn.execute("""
+            INSERT INTO elephants (
+                elephant_id,
+                data_status,
+                left_image,
+                right_image,
+                front_image,
+                ear_attribute,
+                scar_attribute,
+                tail_attribute,
+                tusk_attribute,
+                sighting_date
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            data["elephant_id"],
+            data["data_status"],
+            data["left_image"],
+            data["right_image"],
+            data["front_image"],
+            data["ear_attribute"],
+            data["scar_attribute"],
+            data["tail_attribute"],
+            data["tusk_attribute"],
+            data["sighting_date"]
+        ))
 
-    conn.commit()
-    conn.close()
+        conn.commit()
+
+    finally:
+        conn.close()
 
 
 def get_all_elephants():
     conn = get_connection()
 
-    records = conn.execute(
-        "SELECT * FROM elephants ORDER BY id DESC"
-    ).fetchall()
+    try:
+        return conn.execute(
+            "SELECT * FROM elephants ORDER BY id DESC"
+        ).fetchall()
 
-    conn.close()
-    return records
+    finally:
+        conn.close()
+
+
+def delete_elephant(elephant_id):
+    """Delete one catalogue record and its dependent quality reviews."""
+    conn = get_connection()
+
+    try:
+        elephant = conn.execute("""
+            SELECT left_image, right_image, front_image
+            FROM elephants
+            WHERE elephant_id = ?
+        """, (elephant_id,)).fetchone()
+
+        if not elephant:
+            return None
+
+        # Reviews reference the catalogue record, so remove them first.
+        conn.execute(
+            "DELETE FROM image_quality_checks WHERE elephant_id = ?",
+            (elephant_id,)
+        )
+        conn.execute(
+            "DELETE FROM elephants WHERE elephant_id = ?",
+            (elephant_id,)
+        )
+        conn.commit()
+
+        return [
+            elephant["left_image"],
+            elephant["right_image"],
+            elephant["front_image"]
+        ]
+
+    finally:
+        conn.close()
 
 
 def save_image_quality(data):
+    """Save one review without replacing earlier review history."""
     conn = get_connection()
 
-    conn.execute("""
-        INSERT INTO image_quality_checks (
-            elephant_id,
-            image_slot,
-            image_filename,
+    try:
+        conn.execute("""
+            INSERT INTO image_quality_checks (
+                elephant_id,
+                image_slot,
+                image_filename,
 
-            sharpness_score,
-            sharpness_result,
-            angle_rating,
+                sharpness_score,
+                sharpness_result,
+                angle_rating,
 
-            brightness_score,
-            contrast_score,
-            lighting_result,
-            occlusion_rating,
+                brightness_score,
+                contrast_score,
+                lighting_result,
+                occlusion_rating,
 
-            sharpness_reason,
-            angle_reason,
-            lighting_reason,
-            occlusion_reason,
+                sharpness_reason,
+                angle_reason,
+                lighting_reason,
+                occlusion_reason,
 
-            reviewer,
-            review_date,
+                reviewer,
+                review_date,
 
-            final_status,
-            matching_allowed,
-            reason
-        )
-        VALUES (
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-            ?, ?, ?, ?, ?, ?, ?, ?, ?
-        )
-    """, (
-        data["elephant_id"],
-        data["image_slot"],
-        data["image_filename"],
+                final_status,
+                matching_allowed,
+                reason
+            )
+            VALUES (
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?
+            )
+        """, (
+            data["elephant_id"],
+            data["image_slot"],
+            data["image_filename"],
 
-        data["sharpness_score"],
-        data["sharpness_result"],
-        data["angle_rating"],
+            data.get("sharpness_score"),
+            data["sharpness_result"],
+            data["angle_rating"],
 
-        data["brightness_score"],
-        data["contrast_score"],
-        data["lighting_result"],
-        data["occlusion_rating"],
+            data.get("brightness_score"),
+            data.get("contrast_score"),
+            data["lighting_result"],
+            data["occlusion_rating"],
 
-        data["sharpness_reason"],
-        data["angle_reason"],
-        data["lighting_reason"],
-        data["occlusion_reason"],
+            data.get("sharpness_reason"),
+            data.get("angle_reason"),
+            data.get("lighting_reason"),
+            data.get("occlusion_reason"),
 
-        data["reviewer"],
-        data["review_date"],
+            data["reviewer"],
+            data["review_date"],
 
-        data["final_status"],
-        data["matching_allowed"],
-        data["reason"]
-    ))
+            data["final_status"],
+            data["matching_allowed"],
+            data["reason"]
+        ))
 
-    conn.commit()
-    conn.close()
+        conn.commit()
+
+    finally:
+        conn.close()
 
 
 def get_quality_checks(elephant_id):
     conn = get_connection()
 
-    records = conn.execute("""
-        SELECT *
-        FROM image_quality_checks
-        WHERE elephant_id = ?
-        ORDER BY id DESC
-    """, (elephant_id,)).fetchall()
+    try:
+        return conn.execute("""
+            SELECT *
+            FROM image_quality_checks
+            WHERE elephant_id = ?
+            ORDER BY id DESC
+        """, (elephant_id,)).fetchall()
 
-    conn.close()
-    return records
+    finally:
+        conn.close()
 
 
 def can_enter_matching(check_id):
+    """
+    Keep the database gate consistent with the review status.
+    This does not create a matching interface.
+    """
     conn = get_connection()
 
-    result = conn.execute("""
-        SELECT matching_allowed, final_status
-        FROM image_quality_checks
-        WHERE id = ?
-    """, (check_id,)).fetchone()
+    try:
+        result = conn.execute("""
+            SELECT matching_allowed, final_status
+            FROM image_quality_checks
+            WHERE id = ?
+        """, (check_id,)).fetchone()
 
-    conn.close()
+        return bool(
+            result
+            and result["matching_allowed"] == 1
+            and result["final_status"] == "Ready to Compare"
+        )
 
-    return bool(
-        result
-        and result["matching_allowed"] == 1
-        and result["final_status"] == "Ready to Compare"
-    )
+    finally:
+        conn.close()
