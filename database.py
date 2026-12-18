@@ -296,18 +296,62 @@ def get_quality_checks(elephant_id):
         conn.close()
 
 
+
+def get_matching_queue():
+    """Return only the latest quality review for each elephant image."""
+    conn = get_connection()
+
+    try:
+        return conn.execute("""
+            SELECT q.*, e.data_status
+            FROM image_quality_checks q
+            JOIN elephants e
+                ON e.elephant_id = q.elephant_id
+            WHERE q.id = (
+                SELECT MAX(latest.id)
+                FROM image_quality_checks latest
+                WHERE latest.elephant_id = q.elephant_id
+                  AND latest.image_slot = q.image_slot
+            )
+            ORDER BY q.id DESC
+        """).fetchall()
+
+    finally:
+        conn.close()
+
+
+def get_quality_check_by_id(check_id):
+    """Retrieve one quality review by its ID."""
+    conn = get_connection()
+
+    try:
+        return conn.execute("""
+            SELECT *
+            FROM image_quality_checks
+            WHERE id = ?
+        """, (check_id,)).fetchone()
+
+    finally:
+        conn.close()
+
 def can_enter_matching(check_id):
     """
-    Keep the database gate consistent with the review status.
-    This does not create a matching interface.
+    Allow matching only when the selected review is the
+    latest review for that image and its status is Ready to Compare.
     """
     conn = get_connection()
 
     try:
         result = conn.execute("""
-            SELECT matching_allowed, final_status
-            FROM image_quality_checks
-            WHERE id = ?
+            SELECT q.matching_allowed, q.final_status
+            FROM image_quality_checks q
+            WHERE q.id = ?
+              AND q.id = (
+                  SELECT MAX(latest.id)
+                  FROM image_quality_checks latest
+                  WHERE latest.elephant_id = q.elephant_id
+                    AND latest.image_slot = q.image_slot
+              )
         """, (check_id,)).fetchone()
 
         return bool(

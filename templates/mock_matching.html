@@ -1,0 +1,170 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mock Matching | ElephantBook</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+    <aside class="sidebar">
+        <h2>ElephantBook</h2>
+        <nav>
+            <a href="{{ url_for('index') }}">Dashboard</a>
+            <a href="{{ url_for('add') }}">Add Record</a>
+            <a href="{{ url_for('quality_check') }}">Quality Workbench</a>
+            <a class="active" href="{{ url_for('mock_matching') }}">Mock Matching</a>
+        </nav>
+    </aside>
+
+    <main class="main-content matching-page">
+
+        <div class="mock-banner">
+            <strong>SIMULATED WORKFLOW — NOT REAL IDENTIFICATION</strong>
+            <p>
+                This page demonstrates how image quality controls access
+                to a future matching stage. No elephant identification
+                algorithm is running here.
+            </p>
+        </div>
+
+        <header>
+            <h1>Mock Matching Workbench</h1>
+            <p>
+                Only images with the latest status
+                <strong>Ready to Compare</strong> can proceed.
+            </p>
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="notice {{ category }}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% if matching_queue %}
+
+            <div class="matching-list">
+
+                {% for review in matching_queue %}
+
+                    <article class="matching-item">
+
+                        <div class="matching-image">
+                            <img
+                                src="{{ url_for('static', filename='uploads/' ~ review['image_filename']) }}"
+                                alt="Elephant reference image"
+                            >
+                        </div>
+
+                        <div class="matching-meta">
+
+                            <h3>{{ review['elephant_id'] }}</h3>
+
+                            <p>
+                                <strong>Image:</strong>
+                                {{ review['image_slot'] }}
+                            </p>
+
+                            <p>
+                                <strong>Data type:</strong>
+                                {{ review['data_status'] }}
+                            </p>
+
+                            <p>
+                                <strong>Sharpness:</strong>
+                                {{ review['sharpness_result'] }}
+                            </p>
+
+                            <p>
+                                <strong>Viewing angle:</strong>
+                                {{ review['angle_rating'] }}
+                            </p>
+
+                            <p>
+                                <strong>Lighting:</strong>
+                                {{ review['lighting_result'] }}
+                            </p>
+
+                            <p>
+                                <strong>Occlusion:</strong>
+                                {{ review['occlusion_rating'] }}
+                            </p>
+
+                            <p>
+                                <strong>Reason:</strong>
+                                {{ review['reason'] }}
+                            </p>
+
+                            <p>
+                                <strong>Status:</strong>
+                                <span class="status-pill
+                                    {% if review['final_status'] == 'Ready to Compare' %}
+                                        ready
+                                    {% elif review['final_status'] == 'Limited Evidence' %}
+                                        limited
+                                    {% else %}
+                                        retake
+                                    {% endif %}">
+                                    {{ review['final_status'] }}
+                                </span>
+                            </p>
+
+                            {% if review['final_status'] == 'Ready to Compare'
+                                  and review['matching_allowed'] == 1 %}
+
+                                <form
+                                    method="POST"
+                                    action="{{ url_for('start_mock_matching', check_id=review['id']) }}"
+                                >
+                                    <button type="submit" class="primary-btn">
+                                        Enter Mock Comparison
+                                    </button>
+                                </form>
+
+                            {% else %}
+
+                                <div class="blocked-note">
+                                    <strong>Matching Blocked</strong>
+                                    <p>
+                                        This image cannot enter the matching
+                                        stage because its quality status is
+                                        {{ review['final_status'] }}.
+                                    </p>
+                                </div>
+
+                            {% endif %}
+
+                        </div>
+
+                    </article>
+
+                {% endfor %}
+
+            </div>
+
+        {% else %}
+
+            <div class="workspace-card">
+                <h3>No quality reviews available</h3>
+                <p>
+                    Submit an image quality review first. Its latest
+                    assessment will appear here.
+                </p>
+                <a href="{{ url_for('quality_check') }}">
+                    Open Quality Workbench
+                </a>
+            </div>
+
+        {% endif %}
+
+    </main>
+
+</body>
+</html>

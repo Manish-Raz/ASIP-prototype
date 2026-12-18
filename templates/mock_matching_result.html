@@ -1,0 +1,106 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mock Comparison | ElephantBook</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+    <aside class="sidebar">
+        <h2>ElephantBook</h2>
+        <nav>
+            <a href="{{ url_for('index') }}">Dashboard</a>
+            <a href="{{ url_for('add') }}">Add Record</a>
+            <a href="{{ url_for('quality_check') }}">Quality Workbench</a>
+            <a class="active" href="{{ url_for('mock_matching') }}">Mock Matching</a>
+        </nav>
+    </aside>
+
+    <main class="main-content matching-page">
+
+        <div class="mock-banner">
+            <strong>MOCK ONLY — NO ELEPHANT IDENTIFICATION PERFORMED</strong>
+            <p>
+                This page confirms that the image passed the quality gate.
+                It does not search for or identify another elephant.
+            </p>
+        </div>
+
+        <section class="workspace-card mock-result">
+
+            <h1>Image Passed Quality Gate</h1>
+
+            <span class="status-pill ready">
+                Ready to Compare
+            </span>
+
+            <div class="matching-item">
+
+                <div class="matching-image">
+                    <img
+                        src="{{ url_for('static', filename='uploads/' ~ review['image_filename']) }}"
+                        alt="Approved elephant reference image"
+                    >
+                </div>
+
+                <div class="matching-meta">
+                    <h3>{{ review['elephant_id'] }}</h3>
+
+                    <p>
+                        <strong>Image slot:</strong>
+                        {{ review['image_slot'] }}
+                    </p>
+
+                    <p>
+                        <strong>Sharpness:</strong>
+                        {{ review['sharpness_result'] }}
+                    </p>
+
+                    <p>
+                        <strong>Viewing angle:</strong>
+                        {{ review['angle_rating'] }}
+                    </p>
+
+                    <p>
+                        <strong>Lighting:</strong>
+                        {{ review['lighting_result'] }}
+                    </p>
+
+                    <p>
+                        <strong>Occlusion:</strong>
+                        {{ review['occlusion_rating'] }}
+                    </p>
+
+                    <p>
+                        <strong>Review reason:</strong>
+                        {{ review['reason'] }}
+                    </p>
+                </div>
+
+            </div>
+
+            <div class="blocked-note" style="background:#e9f4eb; color:#245b35;">
+                <strong>Quality gate passed.</strong>
+                <p>
+                    All four quality checks are rated Good.
+                    This image is permitted to proceed to the mock
+                    comparison stage.
+                </p>
+                <p>
+                    No matching score or identification result was generated.
+                </p>
+            </div>
+
+            <a href="{{ url_for('mock_matching') }}">
+                ← Back to Mock Matching Workbench
+            </a>
+
+        </section>
+
+    </main>
+
+</body>
+</html>

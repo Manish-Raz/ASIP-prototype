@@ -20,7 +20,10 @@ from database import (
     get_all_elephants,
     delete_elephant,
     save_image_quality,
-    get_quality_checks
+    get_quality_checks,
+    get_matching_queue,
+    get_quality_check_by_id,
+    can_enter_matching
 )
 
 # OpenCV is optional. Manual review must still work without it.
@@ -660,6 +663,39 @@ def quality_check():
         quality_results=quality_results
     )
 
+@app.route("/mock-matching")
+def mock_matching():
+    matching_queue = get_matching_queue()
+
+    return render_template(
+        "mock_matching.html",
+        matching_queue=matching_queue
+    )
+
+
+@app.route("/mock-matching/<int:check_id>/start", methods=["POST"])
+def start_mock_matching(check_id):
+    review = get_quality_check_by_id(check_id)
+
+    if review is None:
+        flash("Quality review not found.", "error")
+        return redirect(url_for("mock_matching"))
+
+    if not can_enter_matching(check_id):
+        reason = review["reason"] or (
+            f"Image status is {review['final_status']}."
+        )
+
+        flash(
+            f"Matching blocked: {reason}",
+            "error"
+        )
+        return redirect(url_for("mock_matching"))
+
+    return render_template(
+        "mock_matching_result.html",
+        review=review
+    )
 
 # --------------------------------------------------
 # ERROR HANDLERS
