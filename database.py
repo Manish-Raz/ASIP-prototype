@@ -121,7 +121,42 @@ def init_db():
                 column,
                 definition
             )
+        # Separate test results for simulated image examples.
+        # These are NOT elephant catalogue records.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS simulated_image_tests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                test_id TEXT NOT NULL,
+                image_filename TEXT NOT NULL,
 
+                sharpness_rating TEXT NOT NULL,
+                angle_rating TEXT NOT NULL,
+                lighting_rating TEXT NOT NULL,
+                occlusion_rating TEXT NOT NULL,
+
+                sharpness_reason TEXT,
+                angle_reason TEXT,
+                lighting_reason TEXT,
+                occlusion_reason TEXT,
+
+                reviewer TEXT NOT NULL,
+                review_date TEXT NOT NULL,
+
+                final_status TEXT NOT NULL,
+                matching_allowed INTEGER NOT NULL DEFAULT 0,
+                reason TEXT,
+
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+
+                CHECK (
+                    final_status IN (
+                        'Ready to Compare',
+                        'Limited Evidence',
+                        'Retake'
+                    )
+                )
+            )
+        """)
         conn.commit()
 
     finally:
@@ -358,6 +393,95 @@ def can_enter_matching(check_id):
             result
             and result["matching_allowed"] == 1
             and result["final_status"] == "Ready to Compare"
+        )
+
+    finally:
+        conn.close()
+
+
+def save_simulated_test(data):
+    """Save a quality review for a simulated test image."""
+
+    conn = get_connection()
+
+    try:
+        conn.execute("""
+            INSERT INTO simulated_image_tests (
+                test_id,
+                image_filename,
+                sharpness_rating,
+                angle_rating,
+                lighting_rating,
+                occlusion_rating,
+                sharpness_reason,
+                angle_reason,
+                lighting_reason,
+                occlusion_reason,
+                reviewer,
+                review_date,
+                final_status,
+                matching_allowed,
+                reason
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            data["test_id"],
+            data["image_filename"],
+            data["sharpness_rating"],
+            data["angle_rating"],
+            data["lighting_rating"],
+            data["occlusion_rating"],
+            data.get("sharpness_reason"),
+            data.get("angle_reason"),
+            data.get("lighting_reason"),
+            data.get("occlusion_reason"),
+            data["reviewer"],
+            data["review_date"],
+            data["final_status"],
+            data["matching_allowed"],
+            data["reason"]
+        ))
+
+        conn.commit()
+
+    finally:
+        conn.close()
+
+
+def get_simulated_test_results():
+    """Get all saved simulated test reviews."""
+
+    conn = get_connection()
+
+    try:
+        return conn.execute("""
+            SELECT *
+            FROM simulated_image_tests
+            ORDER BY id DESC
+        """).fetchall()
+
+    finally:
+        conn.close()
+
+
+def can_simulated_test_enter_matching(test_id):
+    """Allow only the latest Ready to Compare test review."""
+
+    conn = get_connection()
+
+    try:
+        result = conn.execute("""
+            SELECT final_status, matching_allowed
+            FROM simulated_image_tests
+            WHERE test_id = ?
+            ORDER BY id DESC
+            LIMIT 1
+        """, (test_id,)).fetchone()
+
+        return bool(
+            result
+            and result["final_status"] == "Ready to Compare"
+            and result["matching_allowed"] == 1
         )
 
     finally:

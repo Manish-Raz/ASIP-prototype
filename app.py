@@ -23,9 +23,11 @@ from database import (
     get_quality_checks,
     get_matching_queue,
     get_quality_check_by_id,
-    can_enter_matching
+    can_enter_matching,
+    save_simulated_test,
+    get_simulated_test_results,
+    can_simulated_test_enter_matching
 )
-
 # OpenCV is optional. Manual review must still work without it.
 try:
     import cv2
@@ -49,6 +51,42 @@ ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB
 
+
+# Simulated images used only for Task 3 testing.
+# These are not elephant catalogue records.
+
+TEST_IMAGES = [
+    {
+        "test_id": "TC-01",
+        "filename": "TC-01_clear.png",
+        "condition": "Clear image"
+    },
+    {
+        "test_id": "TC-02",
+        "filename": "TC-02_blurry.png",
+        "condition": "Blur"
+    },
+    {
+        "test_id": "TC-03",
+        "filename": "TC-03_tilted.png",
+        "condition": "Tilted view"
+    },
+    {
+        "test_id": "TC-04",
+        "filename": "TC-04_shadows.png",
+        "condition": "Uneven lighting and shadows"
+    },
+    {
+        "test_id": "TC-05",
+        "filename": "TC-05_obstructed.png",
+        "condition": "Partial obstruction"
+    },
+    {
+        "test_id": "TC-06",
+        "filename": "TC-06_multiple_issues.png",
+        "condition": "Multiple image-quality issues"
+    }
+]
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 # Create missing database tables/columns without deleting existing data.
@@ -696,7 +734,161 @@ def start_mock_matching(check_id):
         "mock_matching_result.html",
         review=review
     )
+# --------------------------------------------------
+# SIMULATED IMAGE TESTING
+# --------------------------------------------------
 
+@app.route("/test-images", methods=["GET"])
+def test_images():
+    results = get_simulated_test_results()
+
+    return render_template(
+        "test_images.html",
+        test_images=TEST_IMAGES,
+        results=results
+    )
+
+
+@app.route("/test-images/<test_id>/review", methods=["POST"])
+def review_test_image(test_id):
+
+    # Find the requested test image.
+    test_image = next(
+        (
+            item for item in TEST_IMAGES
+            if item["test_id"] == test_id
+        ),
+        None
+    )
+
+    if test_image is None:
+        flash("Invalid test image.", "error")
+        return redirect(url_for("test_images"))
+
+    reviewer = request.form.get("reviewer", "").strip()
+
+    sharpness = request.form.get("sharpness_rating", "").strip()
+    angle = request.form.get("angle_rating", "").strip()
+    lighting = request.form.get("lighting_rating", "").strip()
+    occlusion = request.form.get("occlusion_rating", "").strip()
+
+    valid_ratings = {"Good", "Limited", "Poor"}
+
+    if not reviewer:
+        flash("Please enter the reviewer name.", "error")
+        return redirect(url_for("test_images"))
+
+    ratings = [sharpness, angle, lighting, occlusion]
+
+    if any(rating not in valid_ratings for rating in ratings):
+        flash("Please select a valid rating for all four checks.", "error")
+        return redirect(url_for("test_images"))
+
+    # Collect explanations.
+    reasons = {
+        "sharpness_reason": request.form.get("sharpness_reason", "").strip(),
+        "angle_reason": request.form.get("angle_reason", "").strip(),
+        "lighting_reason": request.form.get("lighting_reason", "").strip(),
+        "occlusion_reason": request.form.get("occlusion_reason", "").strip()
+    }
+
+    reason_pairs = [
+        (sharpness, reasons["sharpness_reason"], "Sharpness"),
+        (angle, reasons["angle_reason"], "Viewing angle"),
+        (lighting, reasons["lighting_reason"], "Lighting"),
+        (occlusion, reasons["occlusion_reason"], "Occlusion")
+    ]
+
+    for rating, explanation, label in reason_pairs:
+        if rating in ("Limited", "Poor") and not explanation:
+            flash(
+                f"Please explain why {label} is rated {rating}.",
+                "error"
+            )
+            return redirect(url_for("test_images"))
+
+    # Apply the existing quality rules.
+    final_status, matching_allowed = decide_quality(
+        sharpness,
+        angle,
+        lighting,
+        occlusion
+    )
+
+    review_data = {
+        "sharpness_result": sharpness,
+        "angle_rating": angle,
+        "lighting_result": lighting,
+        "occlusion_rating": occlusion,
+        **reasons
+    }
+
+    overall_reason = build_review_reason(review_data)
+
+    # Save separately from the elephant catalogue.
+    test_data = {
+        "test_id": test_id,
+        "image_filename": test_image["filename"],
+        "sharpness_rating": sharpness,
+        "angle_rating": angle,
+        "lighting_rating": lighting,
+        "occlusion_rating": occlusion,
+        **reasons,
+        "reviewer": reviewer,
+        "review_date": date.today().isoformat(),
+        "final_status": final_status,
+        "matching_allowed": matching_allowed,
+        "reason": overall_reason
+    }
+
+    try:
+        save_simulated_test(test_data)
+        flash(
+            f"{test_id} review saved: {final_status}.",
+            "success"
+        )
+    except Exception as error:
+        flash(f"Could not save test review: {error}", "error")
+
+    return redirect(url_for("test_images"))
+
+# --------------------------------------------------
+# SIMULATED TEST MATCHING GATE
+# --------------------------------------------------
+
+@app.route(
+    "/test-images/<test_id>/matching",
+    methods=["POST"]
+)
+def test_image_matching_gate(test_id):
+
+    # Confirm that this is one of our six test images.
+    valid_test = any(
+        item["test_id"] == test_id
+        for item in TEST_IMAGES
+    )
+
+    if not valid_test:
+        flash("Invalid test image.", "error")
+        return redirect(url_for("test_images"))
+
+    # Check the latest saved review.
+    if not can_simulated_test_enter_matching(test_id):
+        flash(
+            f"Matching blocked for {test_id}. "
+            "The latest review is not Ready to Compare.",
+            "error"
+        )
+        return redirect(url_for("test_images"))
+
+    # This only tests the gate. It does not perform identification.
+    flash(
+        f"Gate test passed for {test_id}. "
+        "This is a simulated test only; no elephant identification was performed.",
+        "success"
+    )
+
+    return redirect(url_for("test_images"))
 # --------------------------------------------------
 # ERROR HANDLERS
 # --------------------------------------------------

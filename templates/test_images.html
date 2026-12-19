@@ -1,0 +1,184 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulated Image Testing</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <div class="container">
+        <h1>Simulated Image Testing</h1>
+
+        <p>
+            Task 3 - Subtask 4: Testing image quality checks
+        </p>
+
+        <p>
+            These six images are simulated test examples.
+            They are separate from the elephant catalogue.
+        </p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="flash {{ category }}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endwith %}
+
+        <hr>
+
+        {% for item in test_images %}
+
+            <div class="card">
+                <h2>{{ item.test_id }} - {{ item.condition }}</h2>
+
+                <img
+                    src="{{ url_for('static', filename='test_images/' + item.filename) }}"
+                    alt="{{ item.condition }}"
+                    style="width: 100%; max-width: 500px; height: auto;"
+                >
+
+                <form
+                    method="POST"
+                    action="{{ url_for('review_test_image', test_id=item.test_id) }}"
+                >
+
+                    <h3>Image Quality Review</h3>
+
+                    <label>Reviewer name</label>
+                    <input
+                        type="text"
+                        name="reviewer"
+                        placeholder="Enter reviewer name"
+                        required
+                    >
+
+                    <label>Sharpness</label>
+                    <select name="sharpness_rating" required>
+                        <option value="">Select rating</option>
+                        <option value="Good">Good</option>
+                        <option value="Limited">Limited</option>
+                        <option value="Poor">Poor</option>
+                    </select>
+
+                    <label>Sharpness reason (required for Limited/Poor)</label>
+                    <input
+                        type="text"
+                        name="sharpness_reason"
+                        placeholder="Explain if Limited or Poor"
+                    >
+
+                    <label>Viewing angle</label>
+                    <select name="angle_rating" required>
+                        <option value="">Select rating</option>
+                        <option value="Good">Good</option>
+                        <option value="Limited">Limited</option>
+                        <option value="Poor">Poor</option>
+                    </select>
+
+                    <label>Viewing angle reason (required for Limited/Poor)</label>
+                    <input
+                        type="text"
+                        name="angle_reason"
+                        placeholder="Explain if Limited or Poor"
+                    >
+
+                    <label>Lighting</label>
+                    <select name="lighting_rating" required>
+                        <option value="">Select rating</option>
+                        <option value="Good">Good</option>
+                        <option value="Limited">Limited</option>
+                        <option value="Poor">Poor</option>
+                    </select>
+
+                    <label>Lighting reason (required for Limited/Poor)</label>
+                    <input
+                        type="text"
+                        name="lighting_reason"
+                        placeholder="Explain if Limited or Poor"
+                    >
+
+                    <label>Occlusion</label>
+                    <select name="occlusion_rating" required>
+                        <option value="">Select rating</option>
+                        <option value="Good">Good</option>
+                        <option value="Limited">Limited</option>
+                        <option value="Poor">Poor</option>
+                    </select>
+
+                    <label>Occlusion reason (required for Limited/Poor)</label>
+                    <input
+                        type="text"
+                        name="occlusion_reason"
+                        placeholder="Explain if Limited or Poor"
+                    >
+
+                    <button type="submit">Save Quality Review</button>
+
+                </form>
+            </div>
+
+            <hr>
+
+        {% endfor %}
+
+        <h2>Saved Test Results</h2>
+
+        {% if results %}
+
+            {% for result in results %}
+
+                <div class="card">
+                    <h3>{{ result.test_id }}</h3>
+
+                    <p>Reviewer: {{ result.reviewer }}</p>
+                    <p>Date: {{ result.review_date }}</p>
+
+                    <p>Sharpness: {{ result.sharpness_rating }}</p>
+                    <p>Viewing angle: {{ result.angle_rating }}</p>
+                    <p>Lighting: {{ result.lighting_rating }}</p>
+                    <p>Occlusion: {{ result.occlusion_rating }}</p>
+
+                    <h3>Final Status: {{ result.final_status }}</h3>
+
+                    <p>{{ result.reason }}</p>
+
+                    {% if result.matching_allowed == 1 %}
+
+    <p>Matching gate: Allowed</p>
+
+{% else %}
+
+    <p>Matching gate: Blocked</p>
+
+{% endif %}
+
+<form
+    method="POST"
+    action="{{ url_for('test_image_matching_gate', test_id=result.test_id) }}"
+>
+    <button type="submit">
+        Test Matching Gate
+    </button>
+</form>
+                </div>
+
+            {% endfor %}
+
+        {% else %}
+
+            <p>No test reviews have been saved yet.</p>
+
+        {% endif %}
+
+        <a href="{{ url_for('index') }}">Back to Dashboard</a>
+
+    </div>
+
+</body>
+</html>
