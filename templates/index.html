@@ -31,7 +31,6 @@
             <span class="nav-icon">◈</span>Quality workbench
         </a>
 
-        <!-- NEW: Mock Matching navigation -->
         <a href="{{ url_for('mock_matching') }}">
             <span class="nav-icon">⇄</span>Mock Matching
         </a>
@@ -215,11 +214,20 @@
 
                         <td>
                             <div class="record-actions">
+
                                 <a
                                     class="table-action"
                                     href="{{ url_for('quality_check', elephant_id=elephant['elephant_id']) }}"
                                 >
                                     Review
+                                </a>
+
+                                <!-- NEW: Edit elephant traits -->
+                                <a
+                                    class="table-action"
+                                    href="{{ url_for('edit_elephant', elephant_id=elephant['elephant_id']) }}"
+                                >
+                                    Edit
                                 </a>
 
                                 <form
@@ -232,6 +240,7 @@
                                         Delete
                                     </button>
                                 </form>
+
                             </div>
                         </td>
                     </tr>

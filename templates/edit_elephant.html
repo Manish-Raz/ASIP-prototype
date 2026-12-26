@@ -1,0 +1,99 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Edit Elephant Traits</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<main class="main-content">
+
+    <h1>Edit Elephant Traits</h1>
+    <h3>{{ elephant['elephant_id'] }}</h3>
+
+    <p>Data status: {{ elephant['data_status'] }}</p>
+
+    <form method="POST" class="elephant-form">
+
+        <div class="field">
+            <label>Ear characteristics</label>
+            <select name="ear_attribute">
+                {% for value in [
+                    'Unknown', 'Not visible', 'Notch',
+                    'Tear', 'Folded', 'No visible mark'
+                ] %}
+                <option value="{{ value }}"
+                    {% if elephant['ear_attribute'] == value %}
+                        selected
+                    {% endif %}>
+                    {{ value }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label>Scar characteristics</label>
+            <select name="scar_attribute">
+                {% for value in [
+                    'Unknown', 'Not visible', 'Present', 'Absent'
+                ] %}
+                <option value="{{ value }}"
+                    {% if elephant['scar_attribute'] == value %}
+                        selected
+                    {% endif %}>
+                    {{ value }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label>Tail characteristics</label>
+            <select name="tail_attribute">
+                {% for value in [
+                    'Unknown', 'Not visible', 'Long',
+                    'Short', 'Missing hair'
+                ] %}
+                <option value="{{ value }}"
+                    {% if elephant['tail_attribute'] == value %}
+                        selected
+                    {% endif %}>
+                    {{ value }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label>Tusk characteristics</label>
+            <select name="tusk_attribute">
+                {% for value in [
+                    'Unknown', 'Not visible', 'Both visible',
+                    'Left only', 'Right only', 'Absent'
+                ] %}
+                <option value="{{ value }}"
+                    {% if elephant['tusk_attribute'] == value %}
+                        selected
+                    {% endif %}>
+                    {{ value }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <button type="submit" class="primary-button">
+            Save changes
+        </button>
+
+        <a href="{{ url_for('index') }}"
+           class="secondary-button">
+            Cancel
+        </a>
+
+    </form>
+</main>
+</body>
+</html>

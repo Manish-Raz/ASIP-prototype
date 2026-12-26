@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulated Trait Comparison | ElephantBook</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        .result-page { max-width: 1280px; }
+        .simulation-warning { margin-bottom: 22px; padding: 17px 20px; border: 2px solid #c28b25; border-radius: 12px; background: #fff3d6; color: #614716; font-weight: 800; }
+        .result-summary { display:grid; grid-template-columns: 210px 1fr; gap:22px; margin-bottom:22px; padding:22px; border:1px solid var(--line); border-radius:14px; background:var(--paper); }
+        .result-summary img { width:100%; height:180px; object-fit:cover; border-radius:10px; }
+        .threshold { display:inline-block; margin:8px 0; padding:6px 10px; border-radius:7px; background:#e7efe6; color:var(--pine); font-weight:800; }
+        .outcome { padding:18px; border-radius:12px; background:#eaf5eb; color:#245b3b; }
+        .outcome.new-individual { background:#fff3d6; color:#704e13; }
+        .outcome.insufficient { background:#fff0ed; color:#963c30; }
+        .candidate-rankings { display:grid; gap:16px; margin-top:22px; }
+        .candidate { display:grid; grid-template-columns: 64px 156px 1fr; gap:18px; padding:18px; border:1px solid var(--line); border-radius:14px; background:white; }
+        .candidate.top { border:2px solid #719478; box-shadow:0 6px 18px rgba(36,91,59,.12); }
+        .rank-number { display:grid; place-items:center; width:48px; height:48px; border-radius:50%; background:#e7efe6; color:var(--pine); font-weight:900; font-size:20px; }
+        .candidate img { width:156px; height:125px; object-fit:cover; border-radius:9px; background:#e7ece5; }
+        .candidate-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+        .candidate-heading h3 { margin:0; }
+        .score { padding:7px 10px; border-radius:8px; background:#edf3e9; color:#245b3b; font-weight:900; white-space:nowrap; }
+        .score.below { background:#fff0ed; color:#963c30; }
+        .score.insufficient { background:#f0f1ed; color:#556158; }
+        .comparison-table { width:100%; margin-top:12px; border-collapse:collapse; font-size:12px; }
+        .comparison-table th, .comparison-table td { padding:7px; border-bottom:1px solid #e4e9e2; text-align:left; }
+        .comparison-table th { color:var(--muted); font-size:10px; text-transform:uppercase; }
+        .match { color:#245b3b; font-weight:800; }
+        .different { color:#963c30; font-weight:800; }
+        .not-comparable { color:#7a715c; font-weight:800; }
+        @media(max-width:760px) { .result-summary, .candidate { grid-template-columns:1fr; } .result-summary img { max-width:260px; } .candidate img { width:100%; height:190px; max-width:280px; } .candidate-heading { display:block; } .score { display:inline-block; margin-top:9px; } }
+    </style>
+</head>
+<body>
+    <aside class="sidebar">
+        <h2>ElephantBook</h2>
+        <nav>
+            <a href="{{ url_for('index') }}">Dashboard</a>
+            <a href="{{ url_for('quality_check') }}">Quality Workbench</a>
+            <a class="active" href="{{ url_for('mock_matching') }}">Mock Matching</a>
+        </nav>
+    </aside>
+
+    <main class="main-content result-page">
+        <div class="simulation-warning">SIMULATED DEMONSTRATION SCORE — NOT A VALIDATED IDENTIFICATION RESULT.</div>
+
+        <header>
+            <p class="eyebrow">{{ sighting['case_label'] }}</p>
+            <h1>Simulated Coded-Trait Comparison</h1>
+            <p>Only Ready to Compare images are included. Unknown and Not Visible traits are excluded from the denominator and are never counted as a match.</p>
+        </header>
+
+        <section class="result-summary">
+            <img src="{{ url_for('static', filename='uploads/' ~ sighting['image_filename']) }}" alt="Simulated sighting {{ sighting['sighting_id'] }}">
+            <div>
+                <h2>{{ sighting['sighting_id'] }}</h2>
+                <p><strong>Data status:</strong> {{ sighting['data_status'] }} · <strong>Quality status:</strong> Ready to Compare</p>
+                <p><strong>Sighting traits:</strong> Ear — {{ sighting['ear_attribute'] }}; Scar — {{ sighting['scar_attribute'] }}; Tail — {{ sighting['tail_attribute'] }}; Tusk — {{ sighting['tusk_attribute'] }}</p>
+                <span class="threshold">Simulated threshold: {{ threshold }}%</span>
+                <p><small>Formula: matching known traits ÷ comparable known traits × 100. This simple, deterministic comparison is for prototype demonstration only.</small></p>
+            </div>
+        </section>
+
+        <section class="outcome {% if outcome == 'Possible New Individual' %}new-individual{% elif outcome == 'Insufficient Evidence' %}insufficient{% endif %}">
+            <strong>{{ outcome|upper }}</strong>
+            <p>{{ outcome_message }}</p>
+        </section>
+
+        <section class="candidate-rankings">
+            <h2>Five ranked eligible catalogue candidates</h2>
+            {% for item in ranking %}
+                <article class="candidate {% if loop.first and outcome == 'Ranked Candidates' %}top{% endif %}">
+                    <div class="rank-number">{{ loop.index }}</div>
+                    <img src="{{ url_for('static', filename='uploads/' ~ item['candidate']['reference_image_filename']) }}" alt="Eligible reference image for {{ item['candidate']['elephant_id'] }}">
+                    <div>
+                        <div class="candidate-heading">
+                            <div>
+                                <h3>{{ item['candidate']['elephant_id'] }} {% if loop.first and outcome == 'Ranked Candidates' %}<small>Highest ranked simulated candidate</small>{% endif %}</h3>
+                                <p><small>Reference view: {{ item['candidate']['reference_image_slot'] }} · Data status: {{ item['candidate']['data_status'] }}</small></p>
+                            </div>
+                            {% if item['score'] is not none %}
+                                <span class="score {% if item['score'] < threshold %}below{% endif %}">{{ item['score'] }}% {% if item['score'] >= threshold %}at/above{% else %}below{% endif %} threshold</span>
+                            {% else %}
+                                <span class="score insufficient">Insufficient evidence</span>
+                            {% endif %}
+                        </div>
+                        <p><strong>Comparable traits:</strong> {{ item['comparable_traits'] }} · <strong>Matching known traits:</strong> {{ item['matching_traits'] }}</p>
+                        <table class="comparison-table">
+                            <thead><tr><th>Trait</th><th>Sighting</th><th>Candidate</th><th>Comparison</th></tr></thead>
+                            <tbody>
+                                {% for trait in item['comparisons'] %}
+                                    <tr>
+                                        <td>{{ trait['label'] }}</td>
+                                        <td>{{ trait['sighting_value'] }}</td>
+                                        <td>{{ trait['candidate_value'] }}</td>
+                                        <td class="{% if not trait['comparable'] %}not-comparable{% elif trait['matches'] %}match{% else %}different{% endif %}">{% if not trait['comparable'] %}Not comparable{% elif trait['matches'] %}Known traits match{% else %}Known traits differ{% endif %}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
+            {% endfor %}
+        </section>
+
+        <p style="margin-top:24px"><a class="secondary-button" href="{{ url_for('mock_matching') }}">← Back to Mock Matching Workbench</a></p>
+    </main>
+</body>
+</html>

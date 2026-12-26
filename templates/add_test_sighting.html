@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Add Test Sighting | ElephantBook</title>
+  <style>
+    :root {
+      --ink: #202b26;
+      --muted: #68756e;
+      --green: #245b45;
+      --green-dark: #194532;
+      --green-soft: #edf5ef;
+      --line: #e2e9e3;
+      --paper: #f5f7f4;
+      --white: #ffffff;
+      --amber: #fff6df;
+      --amber-line: #f0dfae;
+      --shadow: 0 18px 50px rgba(31, 55, 41, .09);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 34px 18px;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 8% 5%, rgba(213, 231, 216, .55), transparent 28rem),
+        var(--paper);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .page { width: min(940px, 100%); margin: 0 auto; }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin: 0 0 22px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-size: 15px;
+      font-weight: 750;
+      letter-spacing: -.02em;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 39px;
+      height: 39px;
+      place-items: center;
+      border-radius: 12px;
+      color: white;
+      background: var(--green);
+      font-size: 20px;
+    }
+
+    .back-link {
+      color: var(--green);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .back-link:hover { text-decoration: underline; }
+
+    .card {
+      overflow: hidden;
+      border: 1px solid rgba(220, 230, 221, .9);
+      border-radius: 22px;
+      background: var(--white);
+      box-shadow: var(--shadow);
+    }
+
+    .hero {
+      padding: 30px 34px 27px;
+      color: white;
+      background: linear-gradient(120deg, #204d3a, #347456);
+    }
+
+    .eyebrow {
+      margin: 0 0 9px;
+      color: #d5e9da;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(25px, 4vw, 34px);
+      line-height: 1.15;
+      letter-spacing: -.04em;
+    }
+
+    .hero p {
+      max-width: 610px;
+      margin: 11px 0 0;
+      color: #e3eee6;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+
+    .notice {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      margin: 24px 34px 0;
+      padding: 14px 16px;
+      border: 1px solid var(--amber-line);
+      border-radius: 13px;
+      background: var(--amber);
+      color: #6b5420;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .notice strong { display: block; margin-bottom: 2px; color: #594313; }
+    .notice-icon { font-size: 18px; line-height: 1.2; }
+
+    form { padding: 25px 34px 30px; }
+
+    .section-heading {
+      margin: 0 0 5px;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -.02em;
+    }
+
+    .section-help {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 19px 20px;
+    }
+
+    .field { min-width: 0; }
+    .field.full { grid-column: 1 / -1; }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      color: #34443a;
+      font-size: 13px;
+      font-weight: 750;
+    }
+
+    .required { color: #b44a3b; }
+
+    input[type="text"], input[type="date"], select {
+      width: 100%;
+      min-height: 46px;
+      padding: 11px 13px;
+      border: 1px solid #dce5dd;
+      border-radius: 10px;
+      outline: none;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+      font-size: 14px;
+      transition: border-color .18s, box-shadow .18s;
+    }
+
+    input:focus, select:focus {
+      border-color: #6c9c7d;
+      box-shadow: 0 0 0 3px rgba(65, 127, 85, .12);
+    }
+
+    input::placeholder { color: #9aa69e; }
+
+    .hint {
+      margin: 7px 0 0;
+      color: #849087;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    .upload-box {
+      display: grid;
+      grid-template-columns: 1fr 190px;
+      gap: 18px;
+      align-items: center;
+      padding: 17px;
+      border: 1.5px dashed #b9cdbd;
+      border-radius: 14px;
+      background: #f8fbf8;
+    }
+
+    .upload-copy {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .upload-icon {
+      display: grid;
+      flex: 0 0 42px;
+      width: 42px;
+      height: 42px;
+      place-items: center;
+      border-radius: 12px;
+      background: var(--green-soft);
+      font-size: 20px;
+    }
+
+    .upload-copy strong { display: block; margin: 1px 0 5px; font-size: 13px; }
+    .upload-copy span { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+    input[type="file"] {
+      width: 100%;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    input[type="file"]::file-selector-button {
+      margin-right: 8px;
+      padding: 9px 11px;
+      border: 1px solid #cbd9ce;
+      border-radius: 8px;
+      background: white;
+      color: var(--green);
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    #file-name {
+      margin-top: 7px;
+      color: var(--green);
+      font-size: 11px;
+      overflow-wrap: anywhere;
+    }
+
+    .divider { height: 1px; margin: 26px 0 23px; background: var(--line); }
+
+    .form-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-top: 28px;
+    }
+
+    .footer-note {
+      max-width: 360px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .actions { display: flex; align-items: center; gap: 10px; }
+
+    .btn {
+      display: inline-flex;
+      min-height: 44px;
+      align-items: center;
+      justify-content: center;
+      padding: 0 17px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      text-decoration: none;
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 750;
+      transition: transform .15s, background .15s;
+    }
+
+    .btn:hover { transform: translateY(-1px); }
+    .btn-secondary { border-color: #dce5dd; background: white; color: #536158; }
+    .btn-primary { background: var(--green); color: white; }
+    .btn-primary:hover { background: var(--green-dark); }
+
+    .flash {
+      margin: 18px 34px 0;
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+    }
+    .flash.success { background: #eaf6ed; color: #23613a; }
+    .flash.error { background: #fff0ed; color: #a33b2d; }
+
+    @media (max-width: 650px) {
+      body { padding: 18px 12px; }
+      .hero { padding: 25px 21px; }
+      form { padding: 23px 20px 24px; }
+      .notice { margin: 18px 20px 0; }
+      .grid { grid-template-columns: 1fr; gap: 16px; }
+      .field.full { grid-column: auto; }
+      .upload-box { grid-template-columns: 1fr; }
+      .form-footer { align-items: stretch; flex-direction: column; }
+      .actions { width: 100%; }
+      .actions .btn { flex: 1; }
+      .topbar { align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">🐘</span>
+        <span>ElephantBook <span style="color:#849087;font-weight:500">/ Demo workspace</span></span>
+      </div>
+      <a class="back-link" href="{{ url_for('mock_matching') }}">← Back to Mock Matching</a>
+    </div>
+
+    <section class="card">
+      <header class="hero">
+        <p class="eyebrow">Mock Matching · Test Case Setup</p>
+        <h1>Add a Test Sighting</h1>
+        <p>Create a simulated sighting that can later be used to demonstrate candidate ranking and independent review.</p>
+      </header>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <div class="flash {{ 'success' if category == 'success' else 'error' }}">{{ message }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <div class="notice" role="note">
+        <span class="notice-icon" aria-hidden="true">ⓘ</span>
+        <div>
+          <strong>SIMULATED DEMONSTRATION DATA</strong>
+          This is a test sighting, not a confirmed elephant identity or an authorized field record. It will be stored separately from the main elephant catalogue.
+        </div>
+      </div>
+
+      <form method="POST"
+            action="{{ url_for('add_test_sighting_route') }}"
+            enctype="multipart/form-data">
+        <h2 class="section-heading">Sighting details</h2>
+        <p class="section-help">Enter an ID, upload one clear photo, and record only traits that are visible in that image.</p>
+
+        <div class="grid">
+          <div class="field">
+            <label for="sighting_id">Sighting ID <span class="required">*</span></label>
+            <input id="sighting_id" name="sighting_id" type="text"
+                   placeholder="e.g. SIGHT-001" required maxlength="50">
+            <p class="hint">Use a unique code for each test sighting.</p>
+          </div>
+
+          <div class="field">
+            <label for="sighting_date">Sighting date <span class="required">*</span></label>
+            <input id="sighting_date" name="sighting_date" type="date" required>
+            <p class="hint">Use the date assigned to this simulated test case.</p>
+          </div>
+
+          <div class="field full">
+            <label for="case_label">Demonstration case <span class="required">*</span></label>
+            <select id="case_label" name="case_label" required>
+              <option value="">Select the simulated case</option>
+              <option value="Case A: Clear candidate-ranking demonstration">Case A — Clear candidate-ranking demonstration</option>
+              <option value="Case B: Possible new individual demonstration">Case B — Possible new individual demonstration</option>
+            </select>
+            <p class="hint">Case A is for a future five-candidate demonstration. Case B is for a future possible-new-individual scenario. Neither identifies an elephant or creates a catalogue record.</p>
+          </div>
+
+          <div class="field full">
+            <label for="sighting_image">Upload sighting photo <span class="required">*</span></label>
+            <div class="upload-box">
+              <div class="upload-copy">
+                <span class="upload-icon" aria-hidden="true">🖼️</span>
+                <div>
+                  <strong>Choose a demonstration image</strong>
+                  <span>Accepted formats: PNG, JPG, JPEG, WEBP. Maximum file size: 10 MB.</span>
+                  <div id="file-name">No image selected yet.</div>
+                </div>
+              </div>
+              <input id="sighting_image" name="sighting_image" type="file"
+                     accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" required>
+            </div>
+            <p class="hint">Do not include precise GPS coordinates or sensitive location details in the filename or record.</p>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <h2 class="section-heading">Visible coded traits</h2>
+        <p class="section-help">Describe what can actually be seen. If a feature is hidden or unclear, enter “Unknown” or “Not visible”.</p>
+
+        <div class="grid">
+          <div class="field">
+            <label for="ear_attribute">Ear attribute</label>
+            <input id="ear_attribute" name="ear_attribute" type="text"
+                   placeholder="e.g. Small tear on left ear" value="Unknown">
+          </div>
+
+          <div class="field">
+            <label for="scar_attribute">Scar attribute</label>
+            <input id="scar_attribute" name="scar_attribute" type="text"
+                   placeholder="e.g. Mark near right shoulder" value="Unknown">
+          </div>
+
+          <div class="field">
+            <label for="tail_attribute">Tail attribute</label>
+            <input id="tail_attribute" name="tail_attribute" type="text"
+                   placeholder="e.g. Thin tail, short tuft" value="Unknown">
+          </div>
+
+          <div class="field">
+            <label for="tusk_attribute">Tusk attribute</label>
+            <input id="tusk_attribute" name="tusk_attribute" type="text"
+                   placeholder="e.g. Right tusk visible only" value="Unknown">
+          </div>
+        </div>
+
+        <div class="form-footer">
+          <div class="footer-note">All entries created here remain labelled as simulated demonstration data.</div>
+          <div class="actions">
+            <a class="btn btn-secondary" href="{{ url_for('mock_matching') }}">Cancel</a>
+            <button class="btn btn-primary" type="submit">Save Test Sighting&nbsp; →</button>
+          </div>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    const imageInput = document.getElementById("sighting_image");
+    const fileName = document.getElementById("file-name");
+
+    imageInput.addEventListener("change", () => {
+      fileName.textContent = imageInput.files.length
+        ? imageInput.files[0].name
+        : "No image selected yet.";
+    });
+  </script>
+</body>
+</html>

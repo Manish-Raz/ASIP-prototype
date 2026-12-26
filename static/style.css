@@ -85,6 +85,18 @@
     margin-bottom: 0;
 }
 
+.ready-note {
+    background: #eaf5eb;
+    color: #245b3b;
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin-top: 15px;
+}
+
+.ready-note p {
+    margin-bottom: 0;
+}
+
 .primary-btn {
     margin-top: 12px;
     padding: 12px 18px;

@@ -34,7 +34,9 @@
             <h1>Mock Matching Workbench</h1>
             <p>
                 Only images with the latest status
-                <strong>Ready to Compare</strong> can proceed.
+                <strong>Ready to Compare</strong> can proceed. Simulated
+                coded-trait comparisons use a threshold of
+                <strong>{{ similarity_threshold }}%</strong>.
             </p>
         </header>
 
@@ -48,121 +50,166 @@
             {% endif %}
         {% endwith %}
 
-        {% if matching_queue %}
+        <div class="matching-section">
+            <h2>1. Catalogue Image Quality Reviews</h2>
 
-            <div class="matching-list">
+            {% if matching_queue %}
 
-                {% for review in matching_queue %}
+                <div class="matching-list">
 
-                    <article class="matching-item">
+                    {% for review in matching_queue %}
 
-                        <div class="matching-image">
-                            <img
-                                src="{{ url_for('static', filename='uploads/' ~ review['image_filename']) }}"
-                                alt="Elephant reference image"
-                            >
-                        </div>
+                        <article class="matching-item">
 
-                        <div class="matching-meta">
-
-                            <h3>{{ review['elephant_id'] }}</h3>
-
-                            <p>
-                                <strong>Image:</strong>
-                                {{ review['image_slot'] }}
-                            </p>
-
-                            <p>
-                                <strong>Data type:</strong>
-                                {{ review['data_status'] }}
-                            </p>
-
-                            <p>
-                                <strong>Sharpness:</strong>
-                                {{ review['sharpness_result'] }}
-                            </p>
-
-                            <p>
-                                <strong>Viewing angle:</strong>
-                                {{ review['angle_rating'] }}
-                            </p>
-
-                            <p>
-                                <strong>Lighting:</strong>
-                                {{ review['lighting_result'] }}
-                            </p>
-
-                            <p>
-                                <strong>Occlusion:</strong>
-                                {{ review['occlusion_rating'] }}
-                            </p>
-
-                            <p>
-                                <strong>Reason:</strong>
-                                {{ review['reason'] }}
-                            </p>
-
-                            <p>
-                                <strong>Status:</strong>
-                                <span class="status-pill
-                                    {% if review['final_status'] == 'Ready to Compare' %}
-                                        ready
-                                    {% elif review['final_status'] == 'Limited Evidence' %}
-                                        limited
-                                    {% else %}
-                                        retake
-                                    {% endif %}">
-                                    {{ review['final_status'] }}
-                                </span>
-                            </p>
-
-                            {% if review['final_status'] == 'Ready to Compare'
-                                  and review['matching_allowed'] == 1 %}
-
-                                <form
-                                    method="POST"
-                                    action="{{ url_for('start_mock_matching', check_id=review['id']) }}"
+                            <div class="matching-image">
+                                <img
+                                    src="{{ url_for('static', filename='uploads/' ~ review['image_filename']) }}"
+                                    alt="Elephant reference image"
                                 >
-                                    <button type="submit" class="primary-btn">
-                                        Enter Mock Comparison
-                                    </button>
-                                </form>
+                            </div>
 
-                            {% else %}
+                            <div class="matching-meta">
 
-                                <div class="blocked-note">
-                                    <strong>Matching Blocked</strong>
+                                <h3>{{ review['elephant_id'] }}</h3>
+
+                                <p><strong>Image:</strong> {{ review['image_slot'] }}</p>
+                                <p><strong>Data type:</strong> {{ review['data_status'] }}</p>
+                                <p><strong>Sharpness:</strong> {{ review['sharpness_result'] }}</p>
+                                <p><strong>Viewing angle:</strong> {{ review['angle_rating'] }}</p>
+                                <p><strong>Lighting:</strong> {{ review['lighting_result'] }}</p>
+                                <p><strong>Occlusion:</strong> {{ review['occlusion_rating'] }}</p>
+                                <p><strong>Reason:</strong> {{ review['reason'] }}</p>
+
+                                <p>
+                                    <strong>Status:</strong>
+                                    <span class="status-pill
+                                        {% if review['final_status'] == 'Ready to Compare' %}
+                                            ready
+                                        {% elif review['final_status'] == 'Limited Evidence' %}
+                                            limited
+                                        {% else %}
+                                            retake
+                                        {% endif %}">
+                                        {{ review['final_status'] }}
+                                    </span>
+                                </p>
+
+                                {% if review['final_status'] == 'Ready to Compare'
+                                      and review['matching_allowed'] == 1 %}
+
+                                    <form
+                                        method="POST"
+                                        action="{{ url_for('start_mock_matching', check_id=review['id']) }}"
+                                    >
+                                        <button type="submit" class="primary-btn">
+                                            Enter Mock Comparison
+                                        </button>
+                                    </form>
+
+                                {% else %}
+
+                                    <div class="blocked-note">
+                                        <strong>Matching Blocked</strong>
+                                        <p>
+                                            This image cannot enter the matching
+                                            stage because its quality status is
+                                            {{ review['final_status'] }}.
+                                        </p>
+                                    </div>
+
+                                {% endif %}
+
+                            </div>
+
+                        </article>
+
+                    {% endfor %}
+
+                </div>
+
+            {% else %}
+
+                <div class="workspace-card">
+                    <h3>No quality reviews available</h3>
+                    <p>Submit an image quality review first.</p>
+                    <a href="{{ url_for('quality_check') }}">
+                        Open Quality Workbench
+                    </a>
+                </div>
+
+            {% endif %}
+        </div>
+
+        <hr>
+
+        <div class="matching-section">
+
+            <h2>2. Simulated Test Sightings</h2>
+
+            <div class="mock-banner">
+                <strong>SIMULATED DEMONSTRATION DATA</strong>
+                <p>These records remain separate from the catalogue. The quality gate only controls eligibility for a future matching stage; it does not identify an elephant, produce scores, or create a new catalogue record.</p>
+            </div>
+
+            <p>Set up either Case A (future candidate ranking) or Case B (future possible new individual), then review every sighting image before any future comparison.</p>
+
+            <a href="{{ url_for('add_test_sighting_route') }}" class="primary-btn">+ Add Test Sighting</a>
+
+            {% if test_sightings %}
+                <div class="matching-list">
+                    {% for sighting in test_sightings %}
+                        <article class="matching-item">
+                            <div class="matching-image">
+                                <img src="{{ url_for('static', filename='uploads/' ~ sighting['image_filename']) }}" alt="Simulated test sighting {{ sighting['sighting_id'] }}">
+                            </div>
+
+                            <div class="matching-meta">
+                                <h3>{{ sighting['sighting_id'] }}</h3>
+                                <p><strong>Demonstration case:</strong> {{ sighting['case_label'] }}</p>
+                                <p><strong>Sighting date:</strong> {{ sighting['sighting_date'] }}</p>
+                                <p><strong>Data status:</strong> {{ sighting['data_status'] }}</p>
+                                <p><strong>Future scenario:</strong> {{ sighting['matching_scenario'] }}</p>
+                                <p><strong>Visible traits:</strong> Ear — {{ sighting['ear_attribute'] }}; Scar — {{ sighting['scar_attribute'] }}; Tail — {{ sighting['tail_attribute'] }}; Tusk — {{ sighting['tusk_attribute'] }}</p>
+
+                                {% if sighting['quality_status'] %}
                                     <p>
-                                        This image cannot enter the matching
-                                        stage because its quality status is
-                                        {{ review['final_status'] }}.
+                                        <strong>Quality-review status:</strong>
+                                        <span class="status-pill {% if sighting['quality_status'] == 'Ready to Compare' %}ready{% elif sighting['quality_status'] == 'Limited Evidence' %}limited{% else %}retake{% endif %}">
+                                            {{ sighting['quality_status'] }}
+                                        </span>
                                     </p>
-                                </div>
+                                    <p><small>Latest review by {{ sighting['quality_reviewer'] }} on {{ sighting['quality_review_date'] }}.</small></p>
+                                {% else %}
+                                    <p><strong>Quality-review status:</strong> <span class="status-pill limited">Not reviewed yet</span></p>
+                                {% endif %}
 
-                            {% endif %}
+                                <a class="primary-btn" href="{{ url_for('test_sighting_quality_check', sighting_id=sighting['sighting_id']) }}">Review Quality</a>
 
-                        </div>
-
-                    </article>
-
-                {% endfor %}
-
-            </div>
-
-        {% else %}
-
-            <div class="workspace-card">
-                <h3>No quality reviews available</h3>
-                <p>
-                    Submit an image quality review first. Its latest
-                    assessment will appear here.
-                </p>
-                <a href="{{ url_for('quality_check') }}">
-                    Open Quality Workbench
-                </a>
-            </div>
-
-        {% endif %}
+                                {% if sighting['quality_status'] == 'Ready to Compare' and sighting['quality_matching_allowed'] == 1 %}
+                                    <div class="ready-note">
+                                        <strong>Ready to Compare</strong>
+                                        <p>This simulated sighting is eligible for the coded-trait demonstration. Scores are not validated identification results.</p>
+                                    </div>
+                                    <form method="POST" action="{{ url_for('compare_test_sighting', sighting_id=sighting['sighting_id']) }}">
+                                        <button type="submit" class="primary-btn">Run Simulated Trait Comparison</button>
+                                    </form>
+                                {% else %}
+                                    <div class="blocked-note">
+                                        <strong>{% if sighting['quality_status'] %}Blocked from matching because of image quality{% else %}Blocked from matching until quality review{% endif %}</strong>
+                                        <p>{% if sighting['quality_status'] %}Latest status: {{ sighting['quality_status'] }}. {{ sighting['quality_reason'] }}{% else %}Submit a quality review before this sighting can become eligible for a future comparison.{% endif %}</p>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="workspace-card">
+                    <h3>No test sightings added yet</h3>
+                    <p>Add both clearly labelled simulated cases to prepare the demonstration. They will not be added to the elephant catalogue.</p>
+                </div>
+            {% endif %}
+        </div>
 
     </main>
 

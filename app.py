@@ -17,16 +17,27 @@ from werkzeug.utils import secure_filename
 from database import (
     init_db,
     add_elephant,
+    get_elephant_by_id,
+update_elephant_traits,
     get_all_elephants,
+    get_test_sighting_by_id,
     delete_elephant,
     save_image_quality,
     get_quality_checks,
     get_matching_queue,
+    get_eligible_catalogue_candidates,
     get_quality_check_by_id,
     can_enter_matching,
     save_simulated_test,
     get_simulated_test_results,
-    can_simulated_test_enter_matching
+    can_simulated_test_enter_matching,
+        add_test_sighting as save_test_sighting,
+    get_all_test_sightings,
+    get_test_sightings_with_latest_quality,
+    save_test_sighting_quality,
+    get_test_sighting_quality_checks,
+    get_test_sighting_quality_queue,
+    can_test_sighting_enter_matching
 )
 # OpenCV is optional. Manual review must still work without it.
 try:
@@ -87,6 +98,62 @@ TEST_IMAGES = [
         "condition": "Multiple image-quality issues"
     }
 ]
+
+# These are labels for Task 4 demonstration records only.  They deliberately
+# describe a future workflow, not an identified animal or validated outcome.
+DEMONSTRATION_CASES = {
+    "Case A: Clear candidate-ranking demonstration": (
+        "Simulated coded-trait candidate-ranking demonstration. Scores are "
+        "not validated identification results."
+    ),
+    "Case B: Possible new individual demonstration": (
+        "Simulated possible-new-individual demonstration. All coded-trait "
+        "scores are configured below the threshold. "
+        "This will not create a catalogue record automatically."
+    )
+}
+
+# One documented threshold for the simulated coded-trait demonstration.
+# Set ELEPHANT_SIMILARITY_THRESHOLD (0–100) before starting the app to change
+# it. This is not a scientific identification threshold.
+try:
+    configured_threshold = float(
+        os.environ.get("ELEPHANT_SIMILARITY_THRESHOLD", "60")
+    )
+except ValueError:
+    configured_threshold = 60.0
+
+app.config["SIMILARITY_THRESHOLD"] = (
+    configured_threshold
+    if 0 <= configured_threshold <= 100
+    else 60.0
+)
+
+DEMONSTRATION_CANDIDATE_IDS = {
+    "DEMO-001",
+    "DEMO-002",
+    "DEMO-003",
+    "DEMO-004",
+    "DEMO-005"
+}
+
+TRAIT_FIELDS = (
+    ("ear_attribute", "Ear"),
+    ("scar_attribute", "Scar"),
+    ("tail_attribute", "Tail"),
+    ("tusk_attribute", "Tusk")
+)
+
+UNKNOWN_TRAIT_VALUES = {
+    "",
+    "unknown",
+    "not visible",
+    "not_visible",
+    "notvisible",
+    "n/a",
+    "na",
+    "none"
+}
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 # Create missing database tables/columns without deleting existing data.
@@ -259,6 +326,108 @@ def build_review_reason(data):
     return " | ".join(reasons)
 
 
+def normalise_known_trait(value):
+    """Return a comparable trait value, or None for Unknown/Not Visible.
+
+    The matching workbench uses a deliberately simple, deterministic formula:
+
+        similarity = matching known traits / comparable known traits × 100
+
+    Both sighting and candidate must have a known value for a field before it
+    is comparable. This is an educational simulation only; it is not a trained
+    model or a scientifically validated elephant-identification method.
+    """
+    normalised = " ".join(str(value or "").strip().casefold().split())
+    return None if normalised in UNKNOWN_TRAIT_VALUES else normalised
+
+
+def compare_coded_traits(sighting, candidate):
+    """Produce transparent per-trait evidence for one simulated candidate."""
+    comparisons = []
+    comparable_count = 0
+    matching_count = 0
+
+    for field, label in TRAIT_FIELDS:
+        sighting_value = sighting[field] or "Unknown"
+        candidate_value = candidate[field] or "Unknown"
+        normalised_sighting = normalise_known_trait(sighting_value)
+        normalised_candidate = normalise_known_trait(candidate_value)
+        comparable = bool(normalised_sighting and normalised_candidate)
+        matches = comparable and normalised_sighting == normalised_candidate
+
+        if comparable:
+            comparable_count += 1
+            matching_count += int(matches)
+
+        comparisons.append({
+            "label": label,
+            "sighting_value": sighting_value,
+            "candidate_value": candidate_value,
+            "comparable": comparable,
+            "matches": matches
+        })
+
+    score = None
+    if comparable_count:
+        score = round((matching_count / comparable_count) * 100, 1)
+
+    return {
+        "score": score,
+        "matching_traits": matching_count,
+        "comparable_traits": comparable_count,
+        "comparisons": comparisons
+    }
+
+
+def build_simulated_ranking(sighting, candidates, threshold):
+    """Rank eligible candidates and state the non-identification outcome."""
+    ranking = []
+
+    for candidate in candidates:
+        comparison = compare_coded_traits(sighting, candidate)
+        ranking.append({
+            "candidate": candidate,
+            **comparison
+        })
+
+    ranking.sort(
+        key=lambda item: (
+            item["score"] is None,
+            -(item["score"] or 0),
+            item["candidate"]["elephant_id"]
+        )
+    )
+
+    scored_candidates = [item for item in ranking if item["score"] is not None]
+    above_threshold = [
+        item for item in scored_candidates
+        if item["score"] >= threshold
+    ]
+
+    if not scored_candidates:
+        outcome = "Insufficient Evidence"
+        outcome_message = (
+            "No known coded traits can be compared. No similarity score was generated."
+        )
+    elif not above_threshold:
+        outcome = "Possible New Individual"
+        outcome_message = (
+            "POSSIBLE NEW INDIVIDUAL — ALL CANDIDATE SCORES BELOW THRESHOLD."
+        )
+    else:
+        outcome = "Ranked Candidates"
+        outcome_message = (
+            "Ranked simulated candidates are shown below. This is not an identification result."
+        )
+
+    return {
+        "ranking": ranking,
+        "outcome": outcome,
+        "outcome_message": outcome_message,
+        "threshold": threshold
+    }
+
+
 def get_elephant_by_id(elephant_id):
     """
     Find one elephant record using its unique elephant ID.
@@ -411,6 +580,37 @@ def add():
 
     return render_template("add_elephant.html")
 
+@app.route("/edit/<elephant_id>", methods=["GET", "POST"])
+def edit_elephant(elephant_id):
+
+    elephant = get_elephant_by_id(elephant_id)
+
+    if not elephant:
+        flash("Elephant record not found.", "error")
+        return redirect(url_for("index"))
+
+    if request.method == "POST":
+
+        data = {
+            "ear_attribute": request.form.get("ear_attribute"),
+            "scar_attribute": request.form.get("scar_attribute"),
+            "tail_attribute": request.form.get("tail_attribute"),
+            "tusk_attribute": request.form.get("tusk_attribute")
+        }
+
+        update_elephant_traits(elephant_id, data)
+
+        flash(
+            f"Traits for {elephant_id} updated successfully.",
+            "success"
+        )
+        return redirect(url_for("index"))
+
+    return render_template(
+        "edit_elephant.html",
+        elephant=elephant
+    )
+
 
 # --------------------------------------------------
 # DELETE ELEPHANT RECORD
@@ -446,6 +646,163 @@ def delete_elephant_record(elephant_id):
     return redirect(url_for("index"))
 
 
+# --------------------------------------------------
+# IMAGE QUALITY CHECK WORKBENCH
+# --------------------------------------------------
+
+@app.route("/add-test-sighting", methods=["GET", "POST"])
+def add_test_sighting_route():
+    if request.method == "GET":
+        return render_template("add_test_sighting.html")
+
+    sighting_id = request.form.get("sighting_id", "").strip()
+    sighting_date = request.form.get("sighting_date", "").strip()
+    case_label = request.form.get("case_label", "").strip()
+    image_file = request.files.get("sighting_image")
+
+    if not sighting_id or not sighting_date:
+        flash("Please enter the sighting ID and date.", "error")
+        return redirect(url_for("add_test_sighting_route"))
+
+    if not image_file or image_file.filename == "":
+        flash("Please upload a sighting photo.", "error")
+        return redirect(url_for("add_test_sighting_route"))
+
+    if case_label not in DEMONSTRATION_CASES:
+        flash("Please select either demonstration Case A or Case B.", "error")
+        return redirect(url_for("add_test_sighting_route"))
+
+    saved_image = None
+
+    try:
+        saved_image = save_image(image_file, "sighting")
+
+        sighting_data = {
+            "sighting_id": sighting_id,
+            "image_filename": saved_image,
+            "ear_attribute": request.form.get("ear_attribute", "Unknown"),
+            "scar_attribute": request.form.get("scar_attribute", "Unknown"),
+            "tail_attribute": request.form.get("tail_attribute", "Unknown"),
+            "tusk_attribute": request.form.get("tusk_attribute", "Unknown"),
+            "sighting_date": sighting_date,
+            "case_label": case_label,
+            "matching_scenario": DEMONSTRATION_CASES[case_label]
+        }
+
+        if not save_test_sighting(sighting_data):
+            raise sqlite3.IntegrityError
+
+        flash("Simulated test sighting saved successfully.", "success")
+        return redirect(url_for("mock_matching"))
+
+    except (ValueError, sqlite3.IntegrityError) as error:
+        if isinstance(error, ValueError):
+            flash(str(error), "error")
+        else:
+            flash("This sighting ID already exists. Use a unique ID.", "error")
+
+        if saved_image:
+            image_path = get_image_path(saved_image)
+            if image_path and os.path.isfile(image_path):
+                os.remove(image_path)
+
+        return redirect(url_for("add_test_sighting_route"))
+@app.route("/test-sightings/<sighting_id>/quality-check", methods=["GET", "POST"])
+def test_sighting_quality_check(sighting_id):
+    sighting = get_test_sighting_by_id(sighting_id)
+
+    if sighting is None:
+        flash("Test sighting not found.", "error")
+        return redirect(url_for("mock_matching"))
+
+    if request.method == "GET":
+        return render_template(
+            "test_sighting_quality_check.html",
+            sighting=sighting,
+            quality_history=get_test_sighting_quality_checks(sighting_id)
+        )
+
+    reviewer = request.form.get("reviewer", "").strip()
+
+    ratings = {
+        "sharpness": request.form.get("sharpness_rating"),
+        "angle": request.form.get("angle_rating"),
+        "lighting": request.form.get("lighting_rating"),
+        "occlusion": request.form.get("occlusion_rating")
+    }
+
+    if not reviewer:
+        flash("Please enter the reviewer name.", "error")
+        return redirect(url_for(
+            "test_sighting_quality_check",
+            sighting_id=sighting_id
+        ))
+
+    if any(value not in ["Good", "Limited", "Poor"] for value in ratings.values()):
+        flash("Please select all four quality ratings.", "error")
+        return redirect(url_for(
+            "test_sighting_quality_check",
+            sighting_id=sighting_id
+        ))
+
+    reasons = {
+        "sharpness": request.form.get("sharpness_reason", "").strip(),
+        "angle": request.form.get("angle_reason", "").strip(),
+        "lighting": request.form.get("lighting_reason", "").strip(),
+        "occlusion": request.form.get("occlusion_reason", "").strip()
+    }
+
+    for key, rating in ratings.items():
+        if rating in ["Limited", "Poor"] and not reasons[key]:
+            flash(f"Please explain the {key} issue.", "error")
+            return redirect(url_for(
+                "test_sighting_quality_check",
+                sighting_id=sighting_id
+            ))
+
+    final_status, matching_allowed = decide_quality(
+        ratings["sharpness"],
+        ratings["angle"],
+        ratings["lighting"],
+        ratings["occlusion"]
+    )
+
+    review_reason = build_review_reason({
+        "sharpness_result": ratings["sharpness"],
+        "angle_rating": ratings["angle"],
+        "lighting_result": ratings["lighting"],
+        "occlusion_rating": ratings["occlusion"],
+        "sharpness_reason": reasons["sharpness"],
+        "angle_reason": reasons["angle"],
+        "lighting_reason": reasons["lighting"],
+        "occlusion_reason": reasons["occlusion"]
+    })
+
+    review_data = {
+        "sighting_id": sighting_id,
+        "image_filename": sighting["image_filename"],
+        "sharpness_rating": ratings["sharpness"],
+        "angle_rating": ratings["angle"],
+        "lighting_rating": ratings["lighting"],
+        "occlusion_rating": ratings["occlusion"],
+        "sharpness_reason": reasons["sharpness"],
+        "angle_reason": reasons["angle"],
+        "lighting_reason": reasons["lighting"],
+        "occlusion_reason": reasons["occlusion"],
+        "reviewer": reviewer,
+        "review_date": date.today().isoformat(),
+        "final_status": final_status,
+        "matching_allowed": matching_allowed,
+        "reason": review_reason
+    }
+
+    save_test_sighting_quality(review_data)
+
+    flash(
+        f"Quality review saved: {final_status}",
+        "success"
+    )
+    return redirect(url_for("mock_matching"))
 # --------------------------------------------------
 # IMAGE QUALITY CHECK WORKBENCH
 # --------------------------------------------------
@@ -701,13 +1058,68 @@ def quality_check():
         quality_results=quality_results
     )
 
+
 @app.route("/mock-matching")
 def mock_matching():
     matching_queue = get_matching_queue()
+    test_sightings = get_test_sightings_with_latest_quality()
+    test_sighting_quality_queue = get_test_sighting_quality_queue()
 
     return render_template(
         "mock_matching.html",
-        matching_queue=matching_queue
+        matching_queue=matching_queue,
+        test_sightings=test_sightings,
+        test_sighting_quality_queue=test_sighting_quality_queue,
+        similarity_threshold=app.config["SIMILARITY_THRESHOLD"]
+    )
+
+
+@app.route(
+    "/mock-matching/test-sightings/<sighting_id>/compare",
+    methods=["POST"]
+)
+def compare_test_sighting(sighting_id):
+    """Run the explicitly simulated coded-trait comparison for one sighting."""
+    sighting = get_test_sighting_by_id(sighting_id)
+
+    if sighting is None:
+        flash("Test sighting not found.", "error")
+        return redirect(url_for("mock_matching"))
+
+    # Keep the existing quality gate authoritative for test sightings.
+    if not can_test_sighting_enter_matching(sighting_id):
+        flash(
+            "Matching blocked: the latest test-sighting review is not Ready to Compare.",
+            "error"
+        )
+        return redirect(url_for("mock_matching"))
+
+    eligible_candidates = [
+        candidate
+        for candidate in get_eligible_catalogue_candidates()
+        if candidate["elephant_id"] in DEMONSTRATION_CANDIDATE_IDS
+        and candidate["reference_image_filename"]
+        and os.path.isfile(get_image_path(candidate["reference_image_filename"]))
+    ]
+
+    if len(eligible_candidates) < len(DEMONSTRATION_CANDIDATE_IDS):
+        flash(
+            "Matching cannot run: fewer than five eligible demonstration "
+            "catalogue references are available after the quality gate.",
+            "error"
+        )
+        return redirect(url_for("mock_matching"))
+
+    result = build_simulated_ranking(
+        sighting,
+        eligible_candidates,
+        app.config["SIMILARITY_THRESHOLD"]
+    )
+
+    return render_template(
+        "test_sighting_matching_result.html",
+        sighting=sighting,
+        **result
     )
 
 

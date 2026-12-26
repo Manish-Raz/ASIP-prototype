@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Sighting Quality Review | ElephantBook</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        .test-review-page { max-width: 980px; }
+        .test-review-header { margin-bottom: 22px; }
+        .test-review-image { width: 100%; max-height: 440px; object-fit: contain; background: #e8eee7; border-radius: 12px; }
+        .test-review-meta { display:grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 18px 0; }
+        .test-review-meta div, .test-review-card { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+        .test-review-meta strong { display:block; margin-bottom: 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; }
+        .rating-grid { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+        .rating-card { padding:18px; border: 1px solid var(--line); border-radius: 12px; }
+        .rating-card label { display:block; margin-bottom:8px; font-weight:800; }
+        .rating-card select, .rating-card textarea, .reviewer-field input { width:100%; padding:11px; border:1px solid #ccd7cd; border-radius:8px; font:inherit; }
+        .reason-field { display:none; margin-top: 11px; }
+        .reason-field textarea { min-height:78px; resize:vertical; }
+        .form-actions { margin-top:22px; }
+        .history-table { width:100%; border-collapse:collapse; font-size:13px; }
+        .history-table th, .history-table td { padding:10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+        .history-table th { color:var(--muted); font-size:11px; text-transform:uppercase; }
+        @media(max-width:700px) { .test-review-meta, .rating-grid { grid-template-columns:1fr; } .history-table { font-size:11px; } }
+    </style>
+</head>
+<body>
+    <aside class="sidebar">
+        <h2>ElephantBook</h2>
+        <nav>
+            <a href="{{ url_for('index') }}">Dashboard</a>
+            <a href="{{ url_for('quality_check') }}">Quality Workbench</a>
+            <a class="active" href="{{ url_for('mock_matching') }}">Mock Matching</a>
+        </nav>
+    </aside>
+
+    <main class="main-content test-review-page">
+        <header class="test-review-header">
+            <p class="eyebrow">Simulated demonstration data</p>
+            <h1>Test Sighting Quality Review</h1>
+            <p>Manual quality review only. This does not identify an elephant or validate a field observation.</p>
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="notice {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <section class="test-review-card">
+            <div class="test-review-meta">
+                <div><strong>Sighting ID</strong>{{ sighting['sighting_id'] }}</div>
+                <div><strong>Sighting date</strong>{{ sighting['sighting_date'] }}</div>
+                <div><strong>Data status</strong>{{ sighting['data_status'] }}</div>
+            </div>
+            <img class="test-review-image" src="{{ url_for('static', filename='uploads/' ~ sighting['image_filename']) }}" alt="Uploaded image for simulated test sighting {{ sighting['sighting_id'] }}">
+        </section>
+
+        <form method="POST" class="test-review-card" style="margin-top:22px">
+            <h2>Rate the image evidence</h2>
+            <p>Choose Good, Limited, or Poor for every check. An explanation is required for Limited and Poor ratings.</p>
+            <p class="reviewer-field">
+                <label for="reviewer">Reviewer name</label>
+                <input id="reviewer" name="reviewer" required maxlength="100" autocomplete="name">
+            </p>
+            <div class="rating-grid">
+                {% for field, label_text in [('sharpness_rating', 'Sharpness'), ('angle_rating', 'Viewing angle'), ('lighting_rating', 'Lighting'), ('occlusion_rating', 'Occlusion')] %}
+                    <div class="rating-card">
+                        <label for="{{ field }}">{{ label_text }}</label>
+                        <select id="{{ field }}" name="{{ field }}" class="rating-select" required>
+                            <option value="">Select rating</option>
+                            <option value="Good">Good</option>
+                            <option value="Limited">Limited</option>
+                            <option value="Poor">Poor</option>
+                        </select>
+                        <div class="reason-field">
+                            <label for="{{ field.replace('_rating', '_reason') }}">Explanation required</label>
+                            <textarea id="{{ field.replace('_rating', '_reason') }}" name="{{ field.replace('_rating', '_reason') }}" placeholder="Explain why this evidence is limited or poor."></textarea>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="form-actions">
+                <a class="secondary-button" href="{{ url_for('mock_matching') }}">Cancel</a>
+                <button class="primary-button" type="submit">Save Quality Review</button>
+            </div>
+        </form>
+
+        <section class="test-review-card" style="margin-top:22px">
+            <h2>Review history</h2>
+            <p>The newest review controls matching eligibility. Earlier reviews are retained.</p>
+            {% if quality_history %}
+                <div style="overflow-x:auto">
+                    <table class="history-table">
+                        <thead><tr><th>Date</th><th>Reviewer</th><th>Ratings</th><th>Status</th><th>Explanation</th></tr></thead>
+                        <tbody>
+                            {% for review in quality_history %}
+                                <tr>
+                                    <td>{{ review['review_date'] }}</td>
+                                    <td>{{ review['reviewer'] }}</td>
+                                    <td>Sharpness: {{ review['sharpness_rating'] }}<br>Angle: {{ review['angle_rating'] }}<br>Lighting: {{ review['lighting_rating'] }}<br>Occlusion: {{ review['occlusion_rating'] }}</td>
+                                    <td>{{ review['final_status'] }}</td>
+                                    <td>{{ review['reason'] }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p>No review has been saved yet. This sighting is blocked from matching until it is reviewed.</p>
+            {% endif %}
+        </section>
+    </main>
+
+    <script>
+        document.querySelectorAll('.rating-select').forEach((select) => {
+            const reasonField = select.parentElement.querySelector('.reason-field');
+            const reason = reasonField.querySelector('textarea');
+            const updateReason = () => {
+                const required = select.value === 'Limited' || select.value === 'Poor';
+                reasonField.style.display = required ? 'block' : 'none';
+                reason.required = required;
+                if (!required) reason.value = '';
+            };
+            select.addEventListener('change', updateReason);
+            updateReason();
+        });
+    </script>
+</body>
+</html>
