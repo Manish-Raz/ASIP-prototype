@@ -10,7 +10,8 @@ from flask import (
     request,
     redirect,
     url_for,
-    flash
+    flash,
+    jsonify
 )
 from werkzeug.utils import secure_filename
 
@@ -37,7 +38,23 @@ update_elephant_traits,
     save_test_sighting_quality,
     get_test_sighting_quality_checks,
     get_test_sighting_quality_queue,
-    can_test_sighting_enter_matching
+    can_test_sighting_enter_matching,
+    VALID_REVIEWER_DECISIONS,
+    save_reviewer_decision,
+    get_reviewer_decisions,
+    has_reviewer_decided,
+    calculate_decision_status,
+    get_reviewer_decision_summary,
+    VALID_TEMP_DATA_STATUSES,
+    VALID_TEMP_CONFIRMATION_STATUSES,
+    generate_next_temporary_code,
+    create_temporary_animal,
+    get_temporary_animal_by_code,
+    get_all_temporary_animals,
+    get_temporary_animal_sightings,
+    add_temporary_animal_sighting,
+    record_temporary_animal_confirmation,
+    get_temporary_animal_with_sightings
 )
 # OpenCV is optional. Manual review must still work without it.
 try:
@@ -154,6 +171,15 @@ UNKNOWN_TRAIT_VALUES = {
     "na",
     "none"
 }
+
+# Phase 1 note: this application has no reviewer login/authentication yet.
+# Reviewer names supplied to the backend decision endpoint are manually
+# entered strings for testing and are NOT verified identities.
+UNVERIFIED_IDENTITY_NOTE = (
+    "Reviewer names are manually entered for Phase 1 backend testing "
+    "and are not verified identities. Authentication is not implemented."
+)
+
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 # Create missing database tables/columns without deleting existing data.
@@ -1074,9 +1100,43 @@ def mock_matching():
     )
 
 
+def _get_test_sighting_quality_gate_state(sighting_id):
+    """Return authoritative quality-gate status for a test sighting.
+
+    Reuses existing quality-review functions without modifying their rules.
+    """
+    allowed = can_test_sighting_enter_matching(sighting_id)
+    checks = get_test_sighting_quality_checks(sighting_id)
+    if checks:
+        latest_status = checks[0]["final_status"]
+    else:
+        latest_status = "Not reviewed"
+
+    if allowed:
+        reason = None
+    elif not checks:
+        reason = (
+            "Reviewer decisions blocked: this test sighting has not completed "
+            "a quality review yet. Only Ready to Compare sightings can receive "
+            "reviewer decisions."
+        )
+    else:
+        reason = (
+            f"Reviewer decisions blocked: the latest quality-review status is "
+            f"'{latest_status}'. Only Ready to Compare sightings can receive "
+            "reviewer decisions."
+        )
+
+    return {
+        "quality_gate_passed": allowed,
+        "quality_status": latest_status,
+        "quality_block_reason": reason
+    }
+
+
 @app.route(
     "/mock-matching/test-sightings/<sighting_id>/compare",
-    methods=["POST"]
+    methods=["GET", "POST"]
 )
 def compare_test_sighting(sighting_id):
     """Run the explicitly simulated coded-trait comparison for one sighting."""
@@ -1087,7 +1147,8 @@ def compare_test_sighting(sighting_id):
         return redirect(url_for("mock_matching"))
 
     # Keep the existing quality gate authoritative for test sightings.
-    if not can_test_sighting_enter_matching(sighting_id):
+    gate = _get_test_sighting_quality_gate_state(sighting_id)
+    if not gate["quality_gate_passed"]:
         flash(
             "Matching blocked: the latest test-sighting review is not Ready to Compare.",
             "error"
@@ -1116,9 +1177,24 @@ def compare_test_sighting(sighting_id):
         app.config["SIMILARITY_THRESHOLD"]
     )
 
+    for item in result["ranking"]:
+        candidate_id = item["candidate"]["elephant_id"]
+        summary = get_reviewer_decision_summary(sighting_id, candidate_id)
+        item["reviewer_summary"] = {
+            "status": summary["status"],
+            "decision_count": summary["decision_count"],
+            "decisions": [
+                _serialize_reviewer_decision(row)
+                for row in summary["decisions"]
+            ]
+        }
+
     return render_template(
         "test_sighting_matching_result.html",
         sighting=sighting,
+        valid_decisions=VALID_REVIEWER_DECISIONS,
+        identity_note=UNVERIFIED_IDENTITY_NOTE,
+        **gate,
         **result
     )
 
@@ -1301,6 +1377,692 @@ def test_image_matching_gate(test_id):
     )
 
     return redirect(url_for("test_images"))
+# --------------------------------------------------
+# INDEPENDENT REVIEWER DECISIONS API (PHASE 1 BACKEND ONLY)
+# --------------------------------------------------
+
+def _serialize_reviewer_decision(row):
+    return {
+        "id": row["id"],
+        "sighting_id": row["sighting_id"],
+        "candidate_elephant_id": row["candidate_elephant_id"],
+        "reviewer": row["reviewer"],
+        "decision": row["decision"],
+        "comment": row["comment"],
+        "submitted_at": row["submitted_at"]
+    }
+
+
+@app.route(
+    "/api/test-sightings/<sighting_id>/candidates/<candidate_elephant_id>/decisions",
+    methods=["GET", "POST"]
+)
+def reviewer_decisions_api(sighting_id, candidate_elephant_id):
+    """Record and inspect independent reviewer decisions for a candidate pair.
+
+    Enforces the existing test-sighting quality gate on POST so decisions
+    cannot bypass Ready to Compare status via direct API calls. Because the
+    application does not have reviewer authentication, the reviewer field
+    accepts a manually entered name and must NOT be treated as verified.
+    """
+    sighting = get_test_sighting_by_id(sighting_id)
+    if sighting is None:
+        return jsonify({"error": f"Test sighting '{sighting_id}' not found."}), 404
+
+    candidate = get_elephant_by_id(candidate_elephant_id)
+    if candidate is None:
+        return jsonify({
+            "error": f"Candidate elephant '{candidate_elephant_id}' not found."
+        }), 404
+
+    gate = _get_test_sighting_quality_gate_state(sighting_id)
+
+    if request.method == "POST":
+        if not gate["quality_gate_passed"]:
+            return jsonify({
+                "error": gate["quality_block_reason"],
+                "quality_status": gate["quality_status"],
+                "quality_gate_passed": False
+            }), 403
+
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            payload = request.form
+
+        reviewer = payload.get("reviewer", "")
+        decision = payload.get("decision", "")
+        comment = payload.get("comment")
+
+        try:
+            saved = save_reviewer_decision(
+                sighting_id=sighting_id,
+                candidate_elephant_id=candidate_elephant_id,
+                reviewer=reviewer,
+                decision=decision,
+                comment=comment
+            )
+        except ValueError as error:
+            return jsonify({
+                "error": str(error),
+                "allowed_decisions": list(VALID_REVIEWER_DECISIONS)
+            }), 400
+        except LookupError as error:
+            return jsonify({"error": str(error)}), 404
+        except sqlite3.IntegrityError as error:
+            return jsonify({"error": str(error)}), 409
+
+        summary = get_reviewer_decision_summary(
+            sighting_id,
+            candidate_elephant_id
+        )
+        return jsonify({
+            "decision": _serialize_reviewer_decision(saved),
+            "sighting_id": summary["sighting_id"],
+            "candidate_elephant_id": summary["candidate_elephant_id"],
+            "status": summary["status"],
+            "decision_count": summary["decision_count"],
+            "decisions": [
+                _serialize_reviewer_decision(row)
+                for row in summary["decisions"]
+            ],
+            "quality_status": gate["quality_status"],
+            "quality_gate_passed": gate["quality_gate_passed"],
+            "identity_verified": False,
+            "identity_note": UNVERIFIED_IDENTITY_NOTE
+        }), 201
+
+    summary = get_reviewer_decision_summary(sighting_id, candidate_elephant_id)
+    return jsonify({
+        "sighting_id": summary["sighting_id"],
+        "candidate_elephant_id": summary["candidate_elephant_id"],
+        "status": summary["status"],
+        "decision_count": summary["decision_count"],
+        "decisions": [
+            _serialize_reviewer_decision(row)
+            for row in summary["decisions"]
+        ],
+        "quality_status": gate["quality_status"],
+        "quality_gate_passed": gate["quality_gate_passed"],
+        "quality_block_reason": gate["quality_block_reason"],
+        "identity_verified": False,
+        "identity_note": UNVERIFIED_IDENTITY_NOTE
+    }), 200
+
+
+# --------------------------------------------------
+# TEMPORARY NEW-ANIMAL API (PHASE 1 BACKEND ONLY)
+# --------------------------------------------------
+
+TEMP_NOT_IN_CATALOGUE_NOTICE = (
+    "This record is not part of the confirmed elephant catalogue."
+)
+
+
+def _serialize_temporary_animal(row):
+    return {
+        "id": row["id"],
+        "temporary_code": row["temporary_code"],
+        "source_sighting_id": row["source_sighting_id"],
+        "first_sighting_date": row["first_sighting_date"],
+        "photo_1": row["photo_1"],
+        "photo_2": row["photo_2"],
+        "photo_3": row["photo_3"],
+        "data_status": row["data_status"],
+        "confirmation_status": row["confirmation_status"],
+        "confirmation_note": row["confirmation_note"],
+        "confirmed_by": row["confirmed_by"],
+        "confirmed_at": row["confirmed_at"],
+        "created_at": row["created_at"],
+        "in_confirmed_catalogue": False,
+        "catalogue_notice": TEMP_NOT_IN_CATALOGUE_NOTICE
+    }
+
+
+def _serialize_temporary_sighting(row):
+    return {
+        "id": row["id"],
+        "temporary_code": row["temporary_code"],
+        "sighting_date": row["sighting_date"],
+        "photo_1": row["photo_1"],
+        "photo_2": row["photo_2"],
+        "photo_3": row["photo_3"],
+        "data_status": row["data_status"],
+        "created_at": row["created_at"]
+    }
+
+
+def _evaluate_test_sighting_outcome(sighting_id):
+    """Run the existing quality gate and simulated ranking for a sighting.
+
+    Reuses the existing matching formula, 60% threshold, and quality-review
+    rules without modifying any of them.
+
+    Raises:
+        LookupError: If the sighting does not exist.
+        PermissionError: If the sighting is not Ready to Compare.
+        ValueError: If fewer than five eligible demonstration candidates exist.
+    """
+    sighting = get_test_sighting_by_id(sighting_id)
+    if sighting is None:
+        raise LookupError(f"Test sighting '{sighting_id}' not found.")
+
+    gate = _get_test_sighting_quality_gate_state(sighting_id)
+    if not gate["quality_gate_passed"]:
+        raise PermissionError(gate["quality_block_reason"])
+
+    eligible_candidates = [
+        candidate
+        for candidate in get_eligible_catalogue_candidates()
+        if candidate["elephant_id"] in DEMONSTRATION_CANDIDATE_IDS
+        and candidate["reference_image_filename"]
+        and os.path.isfile(get_image_path(candidate["reference_image_filename"]))
+    ]
+
+    if len(eligible_candidates) < len(DEMONSTRATION_CANDIDATE_IDS):
+        raise ValueError(
+            "Matching cannot run: fewer than five eligible demonstration "
+            "catalogue references are available after the quality gate."
+        )
+
+    result = build_simulated_ranking(
+        sighting,
+        eligible_candidates,
+        app.config["SIMILARITY_THRESHOLD"]
+    )
+    return sighting, gate, result
+
+
+def _extract_three_photos_from_request(prefix):
+    """Extract three photo filenames from either multipart files or JSON/form.
+
+    Validates all three uploads BEFORE saving any file so failed submissions
+    do not leave orphaned images on disk. Returns (photos, newly_saved_files).
+    """
+    saved_files = []
+    if request.files:
+        file_objects = []
+        for idx in (1, 2, 3):
+            file_obj = request.files.get(f"photo_{idx}")
+            if not file_obj or not file_obj.filename or file_obj.filename.strip() == "":
+                raise ValueError(
+                    "All three photographs are required "
+                    "(Photograph 1, Photograph 2, and Photograph 3 must be uploaded)."
+                )
+            if not allowed_file(file_obj.filename):
+                raise ValueError(
+                    f"Photograph {idx}: Please upload a PNG, JPG, JPEG, or WEBP image."
+                )
+            file_objects.append((idx, file_obj))
+
+        photos = []
+        try:
+            for idx, file_obj in file_objects:
+                filename = save_image(file_obj, f"{prefix}_p{idx}")
+                if not filename:
+                    raise ValueError(
+                        "All three photographs are required "
+                        "(Photograph 1, Photograph 2, and Photograph 3 must be uploaded)."
+                    )
+                saved_files.append(filename)
+                photos.append(filename)
+        except Exception:
+            for filename in saved_files:
+                file_path = get_image_path(filename)
+                if file_path and os.path.isfile(file_path):
+                    os.remove(file_path)
+            raise
+        return photos, saved_files
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = request.form
+
+    if isinstance(payload.get("photos"), list):
+        photos = payload.get("photos")
+    else:
+        photos = [
+            payload.get("photo_1", ""),
+            payload.get("photo_2", ""),
+            payload.get("photo_3", "")
+        ]
+    return photos, saved_files
+
+
+def _cleanup_saved_files(filenames):
+    for filename in filenames:
+        file_path = get_image_path(filename)
+        if file_path and os.path.isfile(file_path):
+            os.remove(file_path)
+
+
+@app.route("/api/temporary-animals", methods=["GET", "POST"])
+def temporary_animals_api():
+    """List or create temporary animal records.
+
+    Enforces server-side that a temporary record can ONLY be created from a
+    test sighting whose simulated matching outcome is 'Possible New Individual'.
+    Never creates rows in the confirmed `elephants` catalogue.
+    """
+    if request.method == "GET":
+        records = get_all_temporary_animals()
+        return jsonify({
+            "temporary_animals": [
+                _serialize_temporary_animal(row) for row in records
+            ],
+            "count": len(records),
+            "catalogue_notice": TEMP_NOT_IN_CATALOGUE_NOTICE
+        }), 200
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = request.form
+
+    source_sighting_id = str(payload.get("source_sighting_id", "")).strip()
+    first_sighting_date = payload.get("first_sighting_date", "")
+    data_status = payload.get("data_status", "SIMULATED")
+    saved_files = []
+
+    if not source_sighting_id:
+        return jsonify({"error": "Source test sighting ID is required."}), 400
+
+    try:
+        _, _, eval_result = _evaluate_test_sighting_outcome(source_sighting_id)
+        if eval_result["outcome"] != "Possible New Individual":
+            return jsonify({
+                "error": (
+                    f"Temporary animal record creation is only allowed when the "
+                    f"matching outcome is 'Possible New Individual' "
+                    f"(current outcome: '{eval_result['outcome']}')."
+                ),
+                "outcome": eval_result["outcome"]
+            }), 400
+
+        photos, saved_files = _extract_three_photos_from_request("temp_first")
+        created = create_temporary_animal(
+            source_sighting_id=source_sighting_id,
+            first_sighting_date=first_sighting_date,
+            photos=photos,
+            data_status=data_status
+        )
+        return jsonify({
+            "temporary_animal": _serialize_temporary_animal(created),
+            "sightings": [],
+            "in_confirmed_catalogue": False,
+            "catalogue_notice": TEMP_NOT_IN_CATALOGUE_NOTICE
+        }), 201
+    except PermissionError as error:
+        status_code = 403
+        response_body = {"error": str(error)}
+    except ValueError as error:
+        status_code = 400
+        response_body = {"error": str(error)}
+    except LookupError as error:
+        status_code = 404
+        response_body = {"error": str(error)}
+    except sqlite3.IntegrityError as error:
+        status_code = 409
+        response_body = {"error": str(error)}
+
+    _cleanup_saved_files(saved_files)
+    return jsonify(response_body), status_code
+
+
+@app.route("/api/temporary-animals/<temporary_code>", methods=["GET"])
+def temporary_animal_detail_api(temporary_code):
+    """Return one temporary animal record and its linked follow-up sightings."""
+    bundle = get_temporary_animal_with_sightings(temporary_code)
+    if bundle is None:
+        return jsonify({
+            "error": f"Temporary animal '{temporary_code}' not found."
+        }), 404
+
+    return jsonify({
+        "temporary_animal": _serialize_temporary_animal(bundle["temporary_animal"]),
+        "sightings": [
+            _serialize_temporary_sighting(row) for row in bundle["sightings"]
+        ],
+        "in_confirmed_catalogue": False,
+        "catalogue_notice": TEMP_NOT_IN_CATALOGUE_NOTICE
+    }), 200
+
+
+@app.route(
+    "/api/temporary-animals/<temporary_code>/sightings",
+    methods=["POST"]
+)
+def add_temporary_animal_sighting_api(temporary_code):
+    """Add a later-day second sighting linked to a temporary animal."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = request.form
+
+    sighting_date = payload.get("sighting_date", "")
+    data_status = payload.get("data_status", "SIMULATED")
+    saved_files = []
+
+    try:
+        photos, saved_files = _extract_three_photos_from_request("temp_second")
+        saved = add_temporary_animal_sighting(
+            temporary_code=temporary_code,
+            sighting_date=sighting_date,
+            photos=photos,
+            data_status=data_status
+        )
+        bundle = get_temporary_animal_with_sightings(temporary_code)
+        return jsonify({
+            "sighting": _serialize_temporary_sighting(saved),
+            "temporary_animal": _serialize_temporary_animal(
+                bundle["temporary_animal"]
+            ),
+            "sightings": [
+                _serialize_temporary_sighting(row)
+                for row in bundle["sightings"]
+            ],
+            "in_confirmed_catalogue": False,
+            "catalogue_notice": TEMP_NOT_IN_CATALOGUE_NOTICE
+        }), 201
+    except ValueError as error:
+        status_code = 400
+        response_body = {"error": str(error)}
+    except LookupError as error:
+        status_code = 404
+        response_body = {"error": str(error)}
+
+    for filename in saved_files:
+        file_path = get_image_path(filename)
+        if file_path and os.path.isfile(file_path):
+            os.remove(file_path)
+
+    return jsonify(response_body), status_code
+
+
+@app.route(
+    "/api/temporary-animals/<temporary_code>/confirm",
+    methods=["POST"]
+)
+def confirm_temporary_animal_api(temporary_code):
+    """Explicit human confirmation or rejection for a temporary animal.
+
+    Does NOT insert into the confirmed `elephants` catalogue.
+    """
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        payload = request.form
+
+    decision = payload.get("decision", "")
+    reviewer = payload.get("reviewer")
+    note = payload.get("note")
+
+    try:
+        updated = record_temporary_animal_confirmation(
+            temporary_code=temporary_code,
+            decision=decision,
+            reviewer=reviewer,
+            note=note
+        )
+        bundle = get_temporary_animal_with_sightings(temporary_code)
+        return jsonify({
+            "temporary_animal": _serialize_temporary_animal(updated),
+            "sightings": [
+                _serialize_temporary_sighting(row)
+                for row in bundle["sightings"]
+            ],
+            "in_confirmed_catalogue": False,
+            "catalogue_notice": TEMP_NOT_IN_CATALOGUE_NOTICE
+        }), 200
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    except LookupError as error:
+        return jsonify({"error": str(error)}), 404
+
+
+# --------------------------------------------------
+# TEMPORARY NEW-ANIMAL HTML WORKFLOW PAGES
+# --------------------------------------------------
+
+@app.route("/temporary-animals", methods=["GET"])
+def temporary_animals_list():
+    """Display all temporary animal records separately from the catalogue."""
+    records = get_all_temporary_animals()
+    enriched = []
+    for row in records:
+        sightings = get_temporary_animal_sightings(row["temporary_code"])
+        enriched.append({
+            "record": row,
+            "sighting_count": len(sightings)
+        })
+    return render_template(
+        "temporary_animals.html",
+        temporary_animals=enriched,
+        catalogue_notice=TEMP_NOT_IN_CATALOGUE_NOTICE
+    )
+
+
+@app.route("/temporary-animals/create/<sighting_id>", methods=["GET", "POST"])
+def create_temporary_animal_page(sighting_id):
+    """Create a temporary animal record from a Possible New Individual sighting."""
+    try:
+        sighting, _, eval_result = _evaluate_test_sighting_outcome(sighting_id)
+    except LookupError:
+        flash(f"Test sighting '{sighting_id}' not found.", "error")
+        return redirect(url_for("mock_matching"))
+    except PermissionError as error:
+        flash(str(error), "error")
+        return redirect(url_for("mock_matching"))
+    except ValueError as error:
+        flash(str(error), "error")
+        return redirect(url_for("mock_matching"))
+
+    if eval_result["outcome"] != "Possible New Individual":
+        flash(
+            f"Cannot create a temporary animal record for '{sighting_id}': "
+            f"only 'Possible New Individual' results qualify "
+            f"(current outcome: {eval_result['outcome']}).",
+            "error"
+        )
+        return redirect(url_for("mock_matching"))
+
+    next_code = generate_next_temporary_code()
+    default_date = sighting["sighting_date"] or date.today().isoformat()
+
+    if request.method == "POST":
+        first_sighting_date = request.form.get("first_sighting_date", "").strip()
+        data_status = request.form.get("data_status", "SIMULATED").strip().upper()
+        saved_files = []
+
+        try:
+            photos, saved_files = _extract_three_photos_from_request("temp_first")
+            created = create_temporary_animal(
+                source_sighting_id=sighting_id,
+                first_sighting_date=first_sighting_date,
+                photos=photos,
+                data_status=data_status
+            )
+            flash(
+                f"Temporary animal record {created['temporary_code']} created "
+                "with status 'Pending confirmation'. It has NOT been added to "
+                "the confirmed elephant catalogue.",
+                "success"
+            )
+            return redirect(
+                url_for(
+                    "temporary_animal_detail",
+                    temporary_code=created["temporary_code"]
+                )
+            )
+        except (ValueError, LookupError, sqlite3.IntegrityError) as error:
+            _cleanup_saved_files(saved_files)
+            flash(str(error), "error")
+            default_date = first_sighting_date or default_date
+            return render_template(
+                "create_temporary_animal.html",
+                sighting=sighting,
+                next_code=generate_next_temporary_code(),
+                default_date=default_date,
+                selected_data_status=data_status,
+                valid_data_statuses=VALID_TEMP_DATA_STATUSES
+            ), 400
+
+    return render_template(
+        "create_temporary_animal.html",
+        sighting=sighting,
+        next_code=next_code,
+        default_date=default_date,
+        selected_data_status="SIMULATED",
+        valid_data_statuses=VALID_TEMP_DATA_STATUSES
+    )
+
+
+@app.route("/temporary-animals/<temporary_code>", methods=["GET"])
+def temporary_animal_detail(temporary_code):
+    """Display one temporary animal record, its photographs, and follow-up sightings."""
+    bundle = get_temporary_animal_with_sightings(temporary_code)
+    if bundle is None:
+        flash(f"Temporary animal '{temporary_code}' not found.", "error")
+        return redirect(url_for("temporary_animals_list"))
+
+    return render_template(
+        "temporary_animal_detail.html",
+        animal=bundle["temporary_animal"],
+        sightings=bundle["sightings"],
+        catalogue_notice=TEMP_NOT_IN_CATALOGUE_NOTICE
+    )
+
+
+@app.route(
+    "/temporary-animals/<temporary_code>/add-sighting",
+    methods=["GET", "POST"]
+)
+def add_temporary_sighting_page(temporary_code):
+    """Add a strictly later-day second sighting for a temporary animal."""
+    bundle = get_temporary_animal_with_sightings(temporary_code)
+    if bundle is None:
+        flash(f"Temporary animal '{temporary_code}' not found.", "error")
+        return redirect(url_for("temporary_animals_list"))
+
+    animal = bundle["temporary_animal"]
+
+    if request.method == "POST":
+        sighting_date = request.form.get("sighting_date", "").strip()
+        data_status = request.form.get("data_status", "SIMULATED").strip().upper()
+        saved_files = []
+
+        try:
+            photos, saved_files = _extract_three_photos_from_request("temp_second")
+            add_temporary_animal_sighting(
+                temporary_code=animal["temporary_code"],
+                sighting_date=sighting_date,
+                photos=photos,
+                data_status=data_status
+            )
+            flash(
+                f"Second sighting ({sighting_date}) saved for "
+                f"{animal['temporary_code']}. Status is now 'Eligible for "
+                "Human Confirmation'. It has NOT been automatically confirmed "
+                "or added to the confirmed catalogue.",
+                "success"
+            )
+            return redirect(
+                url_for(
+                    "temporary_animal_detail",
+                    temporary_code=animal["temporary_code"]
+                )
+            )
+        except (ValueError, LookupError) as error:
+            _cleanup_saved_files(saved_files)
+            flash(str(error), "error")
+            return render_template(
+                "add_temporary_sighting.html",
+                animal=animal,
+                entered_date=sighting_date,
+                selected_data_status=data_status,
+                valid_data_statuses=VALID_TEMP_DATA_STATUSES
+            ), 400
+
+    return render_template(
+        "add_temporary_sighting.html",
+        animal=animal,
+        entered_date="",
+        selected_data_status=animal["data_status"],
+        valid_data_statuses=VALID_TEMP_DATA_STATUSES
+    )
+
+
+@app.route(
+    "/temporary-animals/<temporary_code>/confirm",
+    methods=["GET", "POST"]
+)
+def confirm_temporary_animal_page(temporary_code):
+    """Explicit human confirmation or rejection page for a temporary animal."""
+    bundle = get_temporary_animal_with_sightings(temporary_code)
+    if bundle is None:
+        flash(f"Temporary animal '{temporary_code}' not found.", "error")
+        return redirect(url_for("temporary_animals_list"))
+
+    animal = bundle["temporary_animal"]
+    sightings = bundle["sightings"]
+
+    if request.method == "POST":
+        decision = request.form.get("decision", "").strip()
+        reviewer = request.form.get("reviewer", "").strip()
+        note = request.form.get("note", "").strip()
+
+        if not reviewer:
+            flash("Please enter a reviewer identity before submitting.", "error")
+            return render_template(
+                "confirm_temporary_animal.html",
+                animal=animal,
+                sightings=sightings,
+                identity_note=UNVERIFIED_IDENTITY_NOTE,
+                catalogue_notice=TEMP_NOT_IN_CATALOGUE_NOTICE
+            ), 400
+
+        try:
+            updated = record_temporary_animal_confirmation(
+                temporary_code=animal["temporary_code"],
+                decision=decision,
+                reviewer=reviewer,
+                note=note
+            )
+            if updated["confirmation_status"] == "Confirmed":
+                flash(
+                    f"Temporary identity {updated['temporary_code']} has been "
+                    "explicitly confirmed. It remains a separate temporary "
+                    "record and was NOT added to the confirmed elephant catalogue.",
+                    "success"
+                )
+            else:
+                flash(
+                    f"Confirmation rejected for {updated['temporary_code']}. "
+                    "All photographs, sighting records, and decision history "
+                    "have been preserved.",
+                    "success"
+                )
+            return redirect(
+                url_for(
+                    "temporary_animal_detail",
+                    temporary_code=updated["temporary_code"]
+                )
+            )
+        except (ValueError, LookupError) as error:
+            flash(str(error), "error")
+            return render_template(
+                "confirm_temporary_animal.html",
+                animal=animal,
+                sightings=sightings,
+                identity_note=UNVERIFIED_IDENTITY_NOTE,
+                catalogue_notice=TEMP_NOT_IN_CATALOGUE_NOTICE
+            ), 400
+
+    return render_template(
+        "confirm_temporary_animal.html",
+        animal=animal,
+        sightings=sightings,
+        identity_note=UNVERIFIED_IDENTITY_NOTE,
+        catalogue_notice=TEMP_NOT_IN_CATALOGUE_NOTICE
+    )
+
+
 # --------------------------------------------------
 # ERROR HANDLERS
 # --------------------------------------------------

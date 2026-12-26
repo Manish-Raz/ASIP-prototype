@@ -1,6 +1,18 @@
+from datetime import date, datetime, timezone
+import re
 import sqlite3
 
 DATABASE = "elephants.db"
+
+VALID_REVIEWER_DECISIONS = ("Confirm", "Reject", "Can't decide")
+VALID_TEMP_DATA_STATUSES = ("SIMULATED", "AUTHORIZED")
+VALID_TEMP_CONFIRMATION_STATUSES = (
+    "Pending confirmation",
+    "Eligible for Human Confirmation",
+    "Confirmed",
+    "Rejected"
+)
+TEMP_CODE_PATTERN = re.compile(r"^TEMP-(\d+)$")
 
 
 def get_connection():
@@ -227,6 +239,91 @@ def init_db():
                         'Retake'
                     )
                 )
+            )
+        """)
+
+        # Independent reviewer decisions for test-sighting / candidate pairs.
+        # NOTE: Reviewer authentication does not exist in this app yet; the
+        # reviewer column stores a manually entered name for Phase 1 backend
+        # testing and is NOT a verified identity.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS reviewer_decisions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sighting_id TEXT NOT NULL,
+                candidate_elephant_id TEXT NOT NULL,
+                reviewer TEXT NOT NULL COLLATE NOCASE,
+                decision TEXT NOT NULL,
+                comment TEXT,
+                submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (sighting_id)
+                    REFERENCES test_sightings(sighting_id),
+                FOREIGN KEY (candidate_elephant_id)
+                    REFERENCES elephants(elephant_id),
+
+                UNIQUE (sighting_id, candidate_elephant_id, reviewer),
+
+                CHECK (
+                    decision IN (
+                        'Confirm',
+                        'Reject',
+                        'Can''t decide'
+                    )
+                )
+            )
+        """)
+
+        # Temporary new-animal records (separate from the confirmed catalogue).
+        # Creating or confirming a temporary animal NEVER automatically inserts
+        # a row into the confirmed elephants table.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS temporary_animals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                temporary_code TEXT UNIQUE NOT NULL,
+                source_sighting_id TEXT NOT NULL,
+                first_sighting_date TEXT NOT NULL,
+                photo_1 TEXT NOT NULL,
+                photo_2 TEXT NOT NULL,
+                photo_3 TEXT NOT NULL,
+                data_status TEXT NOT NULL DEFAULT 'SIMULATED',
+                confirmation_status TEXT NOT NULL DEFAULT 'Pending confirmation',
+                confirmation_note TEXT,
+                confirmed_by TEXT,
+                confirmed_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (source_sighting_id)
+                    REFERENCES test_sightings(sighting_id),
+
+                CHECK (data_status IN ('SIMULATED', 'AUTHORIZED')),
+                CHECK (
+                    confirmation_status IN (
+                        'Pending confirmation',
+                        'Eligible for Human Confirmation',
+                        'Confirmed',
+                        'Rejected'
+                    )
+                )
+            )
+        """)
+
+        # Linked subsequent sightings for temporary animals (date-only check
+        # enforces a strictly later calendar day than first_sighting_date).
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS temporary_animal_sightings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                temporary_code TEXT NOT NULL,
+                sighting_date TEXT NOT NULL,
+                photo_1 TEXT NOT NULL,
+                photo_2 TEXT NOT NULL,
+                photo_3 TEXT NOT NULL,
+                data_status TEXT NOT NULL DEFAULT 'SIMULATED',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (temporary_code)
+                    REFERENCES temporary_animals(temporary_code),
+
+                CHECK (data_status IN ('SIMULATED', 'AUTHORIZED'))
             )
         """)
 
@@ -823,3 +920,581 @@ def get_test_sighting_by_id(sighting_id):
         """, (sighting_id,)).fetchone()
     finally:
         conn.close()
+
+
+# --------------------------------------------------
+# INDEPENDENT REVIEWER DECISIONS (TASK 4 - PHASE 1)
+# --------------------------------------------------
+# NOTE: No reviewer login/authentication exists in this application yet.
+# Reviewer names supplied to these functions are manually entered strings
+# for backend testing and are NOT verified identities.
+
+def _normalise_reviewer_name(reviewer):
+    return " ".join(str(reviewer or "").strip().split())
+
+
+def save_reviewer_decision(
+    sighting_id,
+    candidate_elephant_id,
+    reviewer,
+    decision,
+    comment=None
+):
+    """Save one independent reviewer decision for a sighting-candidate pair.
+
+    Raises:
+        ValueError: If required fields are missing or decision is invalid.
+        LookupError: If the sighting or candidate elephant does not exist.
+        sqlite3.IntegrityError: If the same reviewer already submitted a
+            decision for this sighting and candidate pair (case-insensitive).
+    """
+    sighting_id = str(sighting_id or "").strip()
+    candidate_elephant_id = str(candidate_elephant_id or "").strip()
+    reviewer = _normalise_reviewer_name(reviewer)
+    decision = str(decision or "").strip()
+    comment_value = str(comment).strip() if comment is not None else ""
+    comment_value = comment_value or None
+
+    if not sighting_id:
+        raise ValueError("Test sighting ID is required.")
+    if not candidate_elephant_id:
+        raise ValueError("Candidate elephant ID is required.")
+    if not reviewer:
+        raise ValueError("Reviewer identity is required.")
+    if decision not in VALID_REVIEWER_DECISIONS:
+        allowed = ", ".join(VALID_REVIEWER_DECISIONS)
+        raise ValueError(
+            f"Invalid decision '{decision}'. Allowed values: {allowed}."
+        )
+
+    conn = get_connection()
+    try:
+        sighting_exists = conn.execute(
+            "SELECT 1 FROM test_sightings WHERE sighting_id = ?",
+            (sighting_id,)
+        ).fetchone()
+        if not sighting_exists:
+            raise LookupError(f"Test sighting '{sighting_id}' not found.")
+
+        candidate_exists = conn.execute(
+            "SELECT 1 FROM elephants WHERE elephant_id = ?",
+            (candidate_elephant_id,)
+        ).fetchone()
+        if not candidate_exists:
+            raise LookupError(
+                f"Candidate elephant '{candidate_elephant_id}' not found."
+            )
+
+        try:
+            cursor = conn.execute("""
+                INSERT INTO reviewer_decisions (
+                    sighting_id,
+                    candidate_elephant_id,
+                    reviewer,
+                    decision,
+                    comment
+                )
+                VALUES (?, ?, ?, ?, ?)
+            """, (
+                sighting_id,
+                candidate_elephant_id,
+                reviewer,
+                decision,
+                comment_value
+            ))
+            conn.commit()
+        except sqlite3.IntegrityError as error:
+            if "UNIQUE" in str(error).upper():
+                raise sqlite3.IntegrityError(
+                    f"Reviewer '{reviewer}' has already submitted a decision "
+                    f"for sighting '{sighting_id}' and candidate "
+                    f"'{candidate_elephant_id}'."
+                ) from error
+            raise
+
+        return conn.execute("""
+            SELECT *
+            FROM reviewer_decisions
+            WHERE id = ?
+        """, (cursor.lastrowid,)).fetchone()
+    finally:
+        conn.close()
+
+
+def has_reviewer_decided(sighting_id, candidate_elephant_id, reviewer):
+    """Return True if the reviewer already decided for this pair."""
+    sighting_id = str(sighting_id or "").strip()
+    candidate_elephant_id = str(candidate_elephant_id or "").strip()
+    reviewer = _normalise_reviewer_name(reviewer)
+
+    if not (sighting_id and candidate_elephant_id and reviewer):
+        return False
+
+    conn = get_connection()
+    try:
+        row = conn.execute("""
+            SELECT 1
+            FROM reviewer_decisions
+            WHERE sighting_id = ?
+              AND candidate_elephant_id = ?
+              AND reviewer = ?
+        """, (sighting_id, candidate_elephant_id, reviewer)).fetchone()
+        return row is not None
+    finally:
+        conn.close()
+
+
+def get_reviewer_decisions(sighting_id, candidate_elephant_id):
+    """Return all recorded decisions for one sighting-candidate pair.
+
+    Ordered chronologically (id ASC) so the first and second reviewer
+    entries remain preserved in submission order.
+    """
+    sighting_id = str(sighting_id or "").strip()
+    candidate_elephant_id = str(candidate_elephant_id or "").strip()
+
+    conn = get_connection()
+    try:
+        return conn.execute("""
+            SELECT *
+            FROM reviewer_decisions
+            WHERE sighting_id = ?
+              AND candidate_elephant_id = ?
+            ORDER BY id ASC
+        """, (sighting_id, candidate_elephant_id)).fetchall()
+    finally:
+        conn.close()
+
+
+def calculate_decision_status(decisions):
+    """Calculate overall status from independent reviewer decisions.
+
+    Rules:
+    - Confirm + Confirm          -> Confirmed
+    - One Confirm only           -> Pending second reviewer
+    - Confirm + Reject           -> Not confirmed
+    - Reject + Reject            -> Not confirmed
+    - Confirm + Can't decide     -> Inconclusive
+    - Can't decide + Can't decide -> Inconclusive
+    - Reject + Can't decide      -> Not confirmed
+
+    Additional safeguards:
+    - 0 decisions                -> Pending review
+    - 1 distinct reviewer only   -> Pending second reviewer
+    - Duplicate reviewer entries are counted once so a single reviewer can
+      never produce Confirmed status.
+    """
+    if not decisions:
+        return "Pending review"
+
+    by_reviewer = {}
+    for item in decisions:
+        reviewer = _normalise_reviewer_name(item["reviewer"]).casefold()
+        decision = str(item["decision"] or "").strip()
+
+        if not reviewer:
+            raise ValueError("Reviewer identity is required for each decision.")
+        if decision not in VALID_REVIEWER_DECISIONS:
+            allowed = ", ".join(VALID_REVIEWER_DECISIONS)
+            raise ValueError(
+                f"Invalid decision '{decision}'. Allowed values: {allowed}."
+            )
+
+        # Preserve the first recorded decision per distinct reviewer.
+        if reviewer not in by_reviewer:
+            by_reviewer[reviewer] = decision
+
+    unique_decisions = list(by_reviewer.values())
+
+    if len(unique_decisions) == 1:
+        return "Pending second reviewer"
+
+    if "Reject" in unique_decisions:
+        return "Not confirmed"
+
+    if all(choice == "Confirm" for choice in unique_decisions):
+        return "Confirmed"
+
+    return "Inconclusive"
+
+
+def get_reviewer_decision_summary(sighting_id, candidate_elephant_id):
+    """Return decision history and overall status for a sighting-candidate pair."""
+    sighting_id = str(sighting_id or "").strip()
+    candidate_elephant_id = str(candidate_elephant_id or "").strip()
+    decisions = get_reviewer_decisions(sighting_id, candidate_elephant_id)
+    status = calculate_decision_status(decisions)
+
+    distinct_reviewers = {
+        _normalise_reviewer_name(row["reviewer"]).casefold()
+        for row in decisions
+    }
+
+    return {
+        "sighting_id": sighting_id,
+        "candidate_elephant_id": candidate_elephant_id,
+        "status": status,
+        "decision_count": len(distinct_reviewers),
+        "decisions": decisions
+    }
+
+
+# --------------------------------------------------
+# TEMPORARY NEW-ANIMAL FLOW (TASK 4 - PHASE 1 BACKEND)
+# --------------------------------------------------
+# Temporary records remain completely separate from the confirmed elephants
+# catalogue. Neither creation nor confirmation inserts into `elephants`.
+
+def _parse_iso_date(value, field_name="Date"):
+    """Parse a strict YYYY-MM-DD calendar date (rejects timestamps)."""
+    raw = str(value or "").strip()
+    if not raw or len(raw) != 10:
+        raise ValueError(
+            f"{field_name} must use YYYY-MM-DD calendar date format."
+        )
+    try:
+        return date.fromisoformat(raw)
+    except ValueError as error:
+        raise ValueError(
+            f"{field_name} '{raw}' is not a valid calendar date (use YYYY-MM-DD)."
+        ) from error
+
+
+def _validate_three_photos(photos, label="temporary record"):
+    """Require exactly three non-empty photo filenames."""
+    if not isinstance(photos, (list, tuple)):
+        raise ValueError(f"Exactly three photographs are required for {label}.")
+    cleaned = [str(item or "").strip() for item in photos]
+    if len(cleaned) != 3 or any(not name for name in cleaned):
+        raise ValueError(
+            f"Three photographs are required for {label} "
+            "(photo_1, photo_2, and photo_3 must all be supplied)."
+        )
+    return cleaned
+
+
+def _validate_temp_data_status(data_status):
+    normalised = str(data_status or "SIMULATED").strip().upper()
+    if normalised not in VALID_TEMP_DATA_STATUSES:
+        allowed = ", ".join(VALID_TEMP_DATA_STATUSES)
+        raise ValueError(
+            f"Invalid data status '{normalised}'. Allowed values: {allowed}."
+        )
+    return normalised
+
+
+def generate_next_temporary_code(conn=None):
+    """Generate the next unique TEMP-NNN code using numeric suffix order."""
+    owns_conn = conn is None
+    if owns_conn:
+        conn = get_connection()
+    try:
+        rows = conn.execute(
+            "SELECT temporary_code FROM temporary_animals"
+        ).fetchall()
+        max_num = 0
+        for row in rows:
+            match = TEMP_CODE_PATTERN.match(row["temporary_code"] or "")
+            if match:
+                num = int(match.group(1))
+                if num > max_num:
+                    max_num = num
+        return f"TEMP-{max_num + 1:03d}"
+    finally:
+        if owns_conn:
+            conn.close()
+
+
+def create_temporary_animal(
+    source_sighting_id,
+    first_sighting_date,
+    photos,
+    data_status="SIMULATED",
+    temporary_code=None
+):
+    """Create a temporary animal record without inserting into `elephants`.
+
+    Raises:
+        ValueError: Invalid date, fewer than three photos, or invalid status.
+        LookupError: Referenced source_sighting_id does not exist.
+        sqlite3.IntegrityError: Duplicate temporary_code.
+    """
+    source_sighting_id = str(source_sighting_id or "").strip()
+    if not source_sighting_id:
+        raise ValueError("Source test sighting ID is required.")
+
+    parsed_date = _parse_iso_date(first_sighting_date, "First sighting date")
+    photo_1, photo_2, photo_3 = _validate_three_photos(
+        photos,
+        label="a temporary animal record"
+    )
+    status_value = _validate_temp_data_status(data_status)
+
+    conn = get_connection()
+    try:
+        sighting_exists = conn.execute(
+            "SELECT 1 FROM test_sightings WHERE sighting_id = ?",
+            (source_sighting_id,)
+        ).fetchone()
+        if not sighting_exists:
+            raise LookupError(
+                f"Test sighting '{source_sighting_id}' not found."
+            )
+
+        code = (
+            str(temporary_code).strip().upper()
+            if temporary_code is not None and str(temporary_code).strip()
+            else generate_next_temporary_code(conn)
+        )
+
+        cursor = conn.execute("""
+            INSERT INTO temporary_animals (
+                temporary_code,
+                source_sighting_id,
+                first_sighting_date,
+                photo_1,
+                photo_2,
+                photo_3,
+                data_status,
+                confirmation_status
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'Pending confirmation')
+        """, (
+            code,
+            source_sighting_id,
+            parsed_date.isoformat(),
+            photo_1,
+            photo_2,
+            photo_3,
+            status_value
+        ))
+        conn.commit()
+
+        return conn.execute("""
+            SELECT *
+            FROM temporary_animals
+            WHERE id = ?
+        """, (cursor.lastrowid,)).fetchone()
+    finally:
+        conn.close()
+
+
+def get_temporary_animal_by_code(temporary_code):
+    """Retrieve one temporary animal record by its unique temporary code."""
+    code = str(temporary_code or "").strip().upper()
+    if not code:
+        return None
+    conn = get_connection()
+    try:
+        return conn.execute("""
+            SELECT *
+            FROM temporary_animals
+            WHERE temporary_code = ?
+        """, (code,)).fetchone()
+    finally:
+        conn.close()
+
+
+def get_all_temporary_animals():
+    """Return all temporary animal records (newest first)."""
+    conn = get_connection()
+    try:
+        return conn.execute("""
+            SELECT *
+            FROM temporary_animals
+            ORDER BY id DESC
+        """).fetchall()
+    finally:
+        conn.close()
+
+
+def get_temporary_animal_sightings(temporary_code):
+    """Return all linked follow-up sightings ordered chronologically."""
+    code = str(temporary_code or "").strip().upper()
+    conn = get_connection()
+    try:
+        return conn.execute("""
+            SELECT *
+            FROM temporary_animal_sightings
+            WHERE temporary_code = ?
+            ORDER BY sighting_date ASC, id ASC
+        """, (code,)).fetchall()
+    finally:
+        conn.close()
+
+
+def add_temporary_animal_sighting(
+    temporary_code,
+    sighting_date,
+    photos,
+    data_status="SIMULATED"
+):
+    """Add a follow-up sighting linked to a temporary animal.
+
+    Enforces strict date-only calendar comparison: the second sighting date
+    must be on a strictly later calendar day than first_sighting_date.
+    Same-day and earlier dates are rejected with ValueError.
+
+    On success, moves a 'Pending confirmation' record to
+    'Eligible for Human Confirmation' without automatically confirming it
+    and without inserting into the confirmed `elephants` catalogue.
+    """
+    code = str(temporary_code or "").strip().upper()
+    if not code:
+        raise ValueError("Temporary code is required.")
+
+    parsed_second_date = _parse_iso_date(sighting_date, "Second sighting date")
+    photo_1, photo_2, photo_3 = _validate_three_photos(
+        photos,
+        label="a second sighting"
+    )
+    status_value = _validate_temp_data_status(data_status)
+
+    conn = get_connection()
+    try:
+        temp_animal = conn.execute("""
+            SELECT *
+            FROM temporary_animals
+            WHERE temporary_code = ?
+        """, (code,)).fetchone()
+        if not temp_animal:
+            raise LookupError(f"Temporary animal '{code}' not found.")
+
+        first_date = _parse_iso_date(
+            temp_animal["first_sighting_date"],
+            "First sighting date"
+        )
+
+        if parsed_second_date == first_date:
+            raise ValueError(
+                f"Rejected: second sighting date ({parsed_second_date.isoformat()}) "
+                f"is the same calendar day as the first sighting "
+                f"({first_date.isoformat()}). A later calendar day is required."
+            )
+        if parsed_second_date < first_date:
+            raise ValueError(
+                f"Rejected: second sighting date ({parsed_second_date.isoformat()}) "
+                f"is earlier than the first sighting ({first_date.isoformat()}). "
+                "A later calendar day is required."
+            )
+
+        cursor = conn.execute("""
+            INSERT INTO temporary_animal_sightings (
+                temporary_code,
+                sighting_date,
+                photo_1,
+                photo_2,
+                photo_3,
+                data_status
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (
+            code,
+            parsed_second_date.isoformat(),
+            photo_1,
+            photo_2,
+            photo_3,
+            status_value
+        ))
+
+        if temp_animal["confirmation_status"] == "Pending confirmation":
+            conn.execute("""
+                UPDATE temporary_animals
+                SET confirmation_status = 'Eligible for Human Confirmation'
+                WHERE temporary_code = ?
+            """, (code,))
+
+        conn.commit()
+
+        return conn.execute("""
+            SELECT *
+            FROM temporary_animal_sightings
+            WHERE id = ?
+        """, (cursor.lastrowid,)).fetchone()
+    finally:
+        conn.close()
+
+
+def record_temporary_animal_confirmation(
+    temporary_code,
+    decision,
+    reviewer=None,
+    note=None
+):
+    """Explicitly confirm or reject a temporary animal after a valid 2nd sighting.
+
+    Neither Confirm nor Reject inserts a row into the confirmed `elephants`
+    catalogue. Rejected records and sighting history are retained.
+    """
+    code = str(temporary_code or "").strip().upper()
+    action = str(decision or "").strip()
+    reviewer_value = _normalise_reviewer_name(reviewer) or None
+    note_value = str(note or "").strip() or None
+
+    if action not in ("Confirm", "Reject"):
+        raise ValueError(
+            "Invalid confirmation decision. Allowed values: Confirm, Reject."
+        )
+
+    conn = get_connection()
+    try:
+        temp_animal = conn.execute("""
+            SELECT *
+            FROM temporary_animals
+            WHERE temporary_code = ?
+        """, (code,)).fetchone()
+        if not temp_animal:
+            raise LookupError(f"Temporary animal '{code}' not found.")
+
+        sighting_count = conn.execute("""
+            SELECT COUNT(*) AS cnt
+            FROM temporary_animal_sightings
+            WHERE temporary_code = ?
+        """, (code,)).fetchone()["cnt"]
+
+        if sighting_count < 1:
+            raise ValueError(
+                "A valid second sighting on a later calendar day is required "
+                "before human confirmation or rejection."
+            )
+
+        if temp_animal["confirmation_status"] != "Eligible for Human Confirmation":
+            raise ValueError(
+                f"Temporary animal '{code}' is currently "
+                f"'{temp_animal['confirmation_status']}' and is not awaiting "
+                "human confirmation."
+            )
+
+        new_status = "Confirmed" if action == "Confirm" else "Rejected"
+        timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+        conn.execute("""
+            UPDATE temporary_animals
+            SET confirmation_status = ?,
+                confirmed_by = ?,
+                confirmation_note = ?,
+                confirmed_at = ?
+            WHERE temporary_code = ?
+        """, (new_status, reviewer_value, note_value, timestamp, code))
+        conn.commit()
+
+        return conn.execute("""
+            SELECT *
+            FROM temporary_animals
+            WHERE temporary_code = ?
+        """, (code,)).fetchone()
+    finally:
+        conn.close()
+
+
+def get_temporary_animal_with_sightings(temporary_code):
+    """Return a temporary animal record, its sightings, and catalogue flag."""
+    temp_animal = get_temporary_animal_by_code(temporary_code)
+    if temp_animal is None:
+        return None
+    sightings = get_temporary_animal_sightings(temp_animal["temporary_code"])
+    return {
+        "temporary_animal": temp_animal,
+        "sightings": sightings,
+        "in_confirmed_catalogue": False
+    }

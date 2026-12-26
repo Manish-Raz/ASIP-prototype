@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ animal['temporary_code'] }} | Temporary Animal Detail</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        .temp-page { max-width: 1120px; }
+        .temp-warning { margin-bottom: 20px; padding: 15px 18px; border: 2px solid #c28b25; border-radius: 12px; background: #fff3d6; color: #614716; font-weight: 800; }
+        .temp-warning small { display: block; font-weight: 500; margin-top: 4px; }
+        .detail-card { padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: #fff; margin-bottom: 18px; }
+        .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .detail-item { padding: 10px 12px; border: 1px solid #e4e9e2; border-radius: 10px; background: #f8fbf7; }
+        .detail-item span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; font-weight: 700; margin-bottom: 3px; }
+        .detail-item strong { font-size: 14px; color: #223026; }
+        .photo-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 12px; }
+        .photo-card { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fafcfa; }
+        .photo-card img { width: 100%; height: 210px; object-fit: cover; display: block; background: #e7ece5; }
+        .photo-card figcaption { padding: 8px 10px; font-size: 12px; color: var(--muted); font-weight: 700; }
+        .temp-badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+        .temp-badge.sim { background: #fff3d6; color: #704e13; }
+        .temp-badge.auth { background: #e3f3e6; color: #215737; }
+        .temp-badge.pending { background: #eceee9; color: #4f5a52; }
+        .temp-badge.eligible { background: #e6f0fb; color: #1d4e89; }
+        .temp-badge.confirmed { background: #dff1e2; color: #215737; }
+        .temp-badge.rejected { background: #fde7e4; color: #8f3227; }
+        .action-bar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+        .decision-box { margin-top: 14px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--line); background: #f4f7f3; font-size: 13px; }
+        .decision-box.confirmed { background: #e3f3e6; border-color: #9cc2a4; color: #215737; }
+        .decision-box.rejected { background: #fde7e4; border-color: #e2b3ad; color: #8f3227; }
+        .decision-box.eligible { background: #e6f0fb; border-color: #9abde6; color: #1d4e89; }
+    </style>
+</head>
+<body>
+    <aside class="sidebar">
+        <a class="brand" href="{{ url_for('index') }}">
+            <span class="brand-mark">E</span>
+            <span>ElephantBook<small>CONSERVATION INTELLIGENCE</small></span>
+        </a>
+        <nav>
+            <a href="{{ url_for('index') }}"><span class="nav-icon">⌂</span>Dashboard</a>
+            <a href="{{ url_for('add') }}"><span class="nav-icon">＋</span>Add record</a>
+            <a href="{{ url_for('quality_check') }}"><span class="nav-icon">◈</span>Quality workbench</a>
+            <a href="{{ url_for('mock_matching') }}"><span class="nav-icon">⇄</span>Mock Matching</a>
+            <a class="active" href="{{ url_for('temporary_animals_list') }}"><span class="nav-icon">◷</span>Temporary Animals</a>
+        </nav>
+        <div class="sidebar-note">
+            <span class="presence-dot"></span>
+            <div><strong>Field review mode</strong><br>Team Delta · ASIP</div>
+        </div>
+    </aside>
+
+    <main class="main-content temp-page">
+        <div class="temp-warning">
+            TEMPORARY RECORD — NOT PART OF THE CONFIRMED ELEPHANT CATALOGUE
+            <small>{{ catalogue_notice }} Even after confirmation, this record remains separate from the main <code>elephants</code> catalogue.</small>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="notice {{ category }}" role="alert">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        {% set st_class = 'pending' if animal['confirmation_status'] == 'Pending confirmation' else ('eligible' if animal['confirmation_status'] == 'Eligible for Human Confirmation' else ('confirmed' if animal['confirmation_status'] == 'Confirmed' else 'rejected')) %}
+
+        <header class="topbar">
+            <div>
+                <p class="eyebrow">TEMPORARY ANIMAL RECORD</p>
+                <h1>{{ animal['temporary_code'] }}</h1>
+                <p>Linked to simulated test sighting <strong>{{ animal['source_sighting_id'] }}</strong>.</p>
+            </div>
+            <span class="temp-badge {{ st_class }}">{{ animal['confirmation_status'] }}</span>
+        </header>
+
+        <section class="detail-card">
+            <div class="detail-grid">
+                <div class="detail-item">
+                    <span>Temporary Code</span>
+                    <strong>{{ animal['temporary_code'] }}</strong>
+                </div>
+                <div class="detail-item">
+                    <span>Source Sighting ID</span>
+                    <strong>{{ animal['source_sighting_id'] }}</strong>
+                </div>
+                <div class="detail-item">
+                    <span>First Sighting Date</span>
+                    <strong>{{ animal['first_sighting_date'] }}</strong>
+                </div>
+                <div class="detail-item">
+                    <span>Data Status</span>
+                    <strong><span class="temp-badge {{ 'sim' if animal['data_status'] == 'SIMULATED' else 'auth' }}">{{ animal['data_status'] }}</span></strong>
+                </div>
+                <div class="detail-item">
+                    <span>Confirmation Status</span>
+                    <strong>{{ animal['confirmation_status'] }}</strong>
+                </div>
+                <div class="detail-item">
+                    <span>Created Date</span>
+                    <strong>{{ animal['created_at'] }}</strong>
+                </div>
+            </div>
+
+            <h2>First Sighting Photographs ({{ animal['first_sighting_date'] }})</h2>
+            <div class="photo-gallery">
+                <figure class="photo-card">
+                    <img src="{{ url_for('static', filename='uploads/' ~ animal['photo_1']) }}" alt="{{ animal['temporary_code'] }} photograph 1">
+                    <figcaption>Photograph 1 — {{ animal['photo_1'] }}</figcaption>
+                </figure>
+                <figure class="photo-card">
+                    <img src="{{ url_for('static', filename='uploads/' ~ animal['photo_2']) }}" alt="{{ animal['temporary_code'] }} photograph 2">
+                    <figcaption>Photograph 2 — {{ animal['photo_2'] }}</figcaption>
+                </figure>
+                <figure class="photo-card">
+                    <img src="{{ url_for('static', filename='uploads/' ~ animal['photo_3']) }}" alt="{{ animal['temporary_code'] }} photograph 3">
+                    <figcaption>Photograph 3 — {{ animal['photo_3'] }}</figcaption>
+                </figure>
+            </div>
+
+            {% if animal['confirmation_status'] == 'Eligible for Human Confirmation' %}
+                <div class="decision-box eligible">
+                    <strong>Eligible for Human Confirmation:</strong> A valid second sighting occurred on a later calendar day than {{ animal['first_sighting_date'] }}. An explicit human review is now required. This record has not been automatically confirmed or added to the confirmed catalogue.
+                </div>
+            {% elif animal['confirmation_status'] == 'Confirmed' %}
+                <div class="decision-box confirmed">
+                    <strong>Explicitly Confirmed Temporary Identity:</strong> Confirmed by <strong>{{ animal['confirmed_by'] or 'Unrecorded reviewer' }}</strong> on <strong>{{ animal['confirmed_at'] }}</strong>.{% if animal['confirmation_note'] %} Comment: <em>{{ animal['confirmation_note'] }}</em>{% endif %}
+                    <br>This temporary record remains separate from the confirmed elephant catalogue.
+                </div>
+            {% elif animal['confirmation_status'] == 'Rejected' %}
+                <div class="decision-box rejected">
+                    <strong>Confirmation Rejected:</strong> Rejected by <strong>{{ animal['confirmed_by'] or 'Unrecorded reviewer' }}</strong> on <strong>{{ animal['confirmed_at'] }}</strong>.{% if animal['confirmation_note'] %} Comment: <em>{{ animal['confirmation_note'] }}</em>{% endif %}
+                    <br>All photographs, sighting records, and decision details have been retained.
+                </div>
+            {% endif %}
+
+            <div class="action-bar">
+                <a class="primary-button" href="{{ url_for('add_temporary_sighting_page', temporary_code=animal['temporary_code']) }}">Add Second Sighting</a>
+                {% if animal['confirmation_status'] == 'Eligible for Human Confirmation' %}
+                    <a class="primary-button" href="{{ url_for('confirm_temporary_animal_page', temporary_code=animal['temporary_code']) }}">Review &amp; Confirm Identity</a>
+                {% endif %}
+                <a class="secondary-button" href="{{ url_for('temporary_animals_list') }}">← Back to Temporary Animals</a>
+            </div>
+        </section>
+
+        <section class="detail-card">
+            <h2>Follow-up Sightings ({{ sightings|length }})</h2>
+            {% if sightings %}
+                {% for s in sightings %}
+                    <div style="margin-top:14px; padding-top:14px; {% if not loop.first %}border-top:1px solid #e4e9e2;{% endif %}">
+                        <p>
+                            <strong>Sighting #{{ loop.index + 1 }} Date:</strong> {{ s['sighting_date'] }} ·
+                            <span class="temp-badge {{ 'sim' if s['data_status'] == 'SIMULATED' else 'auth' }}">{{ s['data_status'] }}</span> ·
+                            <small>Recorded: {{ s['created_at'] }}</small>
+                        </p>
+                        <div class="photo-gallery">
+                            <figure class="photo-card">
+                                <img src="{{ url_for('static', filename='uploads/' ~ s['photo_1']) }}" alt="Second sighting photo 1">
+                                <figcaption>Photograph 1 — {{ s['photo_1'] }}</figcaption>
+                            </figure>
+                            <figure class="photo-card">
+                                <img src="{{ url_for('static', filename='uploads/' ~ s['photo_2']) }}" alt="Second sighting photo 2">
+                                <figcaption>Photograph 2 — {{ s['photo_2'] }}</figcaption>
+                            </figure>
+                            <figure class="photo-card">
+                                <img src="{{ url_for('static', filename='uploads/' ~ s['photo_3']) }}" alt="Second sighting photo 3">
+                                <figcaption>Photograph 3 — {{ s['photo_3'] }}</figcaption>
+                            </figure>
+                        </div>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <p style="color:var(--muted);">No follow-up sighting recorded yet. Add a second sighting on a calendar day strictly later than <strong>{{ animal['first_sighting_date'] }}</strong> to make this record eligible for human confirmation.</p>
+            {% endif %}
+        </section>
+    </main>
+</body>
+</html>

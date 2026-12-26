@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Temporary Animal Record | ElephantBook</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        .temp-page { max-width: 960px; }
+        .temp-warning { margin-bottom: 20px; padding: 14px 18px; border: 2px solid #c28b25; border-radius: 12px; background: #fff3d6; color: #614716; font-weight: 800; }
+        .temp-warning small { display: block; font-weight: 500; margin-top: 4px; }
+        .meta-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #f4f7f3; }
+        .meta-strip span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+        .meta-strip strong { font-size: 15px; color: var(--pine); }
+        .photo-upload-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+        .photo-box { padding: 14px; border: 1px dashed #9fb2a3; border-radius: 10px; background: #fafcfa; }
+        .photo-box label { display: block; font-weight: 700; margin-bottom: 6px; color: #2f4034; }
+        .photo-box small { display: block; color: var(--muted); margin-top: 6px; font-size: 11px; }
+        .photo-box input[type="file"] { width: 100%; }
+    </style>
+</head>
+<body>
+    <aside class="sidebar">
+        <a class="brand" href="{{ url_for('index') }}">
+            <span class="brand-mark">E</span>
+            <span>ElephantBook<small>CONSERVATION INTELLIGENCE</small></span>
+        </a>
+        <nav>
+            <a href="{{ url_for('index') }}"><span class="nav-icon">⌂</span>Dashboard</a>
+            <a href="{{ url_for('add') }}"><span class="nav-icon">＋</span>Add record</a>
+            <a href="{{ url_for('quality_check') }}"><span class="nav-icon">◈</span>Quality workbench</a>
+            <a href="{{ url_for('mock_matching') }}"><span class="nav-icon">⇄</span>Mock Matching</a>
+            <a class="active" href="{{ url_for('temporary_animals_list') }}"><span class="nav-icon">◷</span>Temporary Animals</a>
+        </nav>
+        <div class="sidebar-note">
+            <span class="presence-dot"></span>
+            <div><strong>Field review mode</strong><br>Team Delta · ASIP</div>
+        </div>
+    </aside>
+
+    <main class="main-content temp-page">
+        <div class="temp-warning">
+            TEMPORARY RECORD — NOT PART OF THE CONFIRMED ELEPHANT CATALOGUE
+            <small>Saving this form creates a separate temporary record with status <strong>Pending confirmation</strong>. It will NOT insert into the confirmed elephants catalogue.</small>
+        </div>
+
+        <header class="topbar">
+            <div>
+                <p class="eyebrow">POSSIBLE NEW INDIVIDUAL / TEMPORARY RECORD</p>
+                <h1>Create Temporary Animal Record</h1>
+                <p>Link three required photographs and a calendar sighting date to this Possible New Individual test result.</p>
+            </div>
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="notice {{ category }}" role="alert">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <section class="meta-strip">
+            <div>
+                <span>Source Test Sighting ID</span>
+                <strong>{{ sighting['sighting_id'] }}</strong>
+            </div>
+            <div>
+                <span>Assigned Temporary Code (Preview)</span>
+                <strong>{{ next_code }}</strong>
+            </div>
+            <div>
+                <span>Matching Outcome</span>
+                <strong>Possible New Individual</strong>
+            </div>
+            <div>
+                <span>Initial Confirmation Status</span>
+                <strong>Pending confirmation</strong>
+            </div>
+        </section>
+
+        <form class="elephant-form" method="POST" enctype="multipart/form-data">
+            <section class="form-section">
+                <div class="card-heading">
+                    <div>
+                        <p class="section-kicker">01 / RECORD METADATA</p>
+                        <h2>First sighting date &amp; data status</h2>
+                        <p>Use calendar date format <code>YYYY-MM-DD</code>. Select <strong>SIMULATED</strong> for all synthetic or demonstration data. Do not mark internet images as AUTHORIZED.</p>
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="first_sighting_date">First sighting date (required)</label>
+                        <input type="date" id="first_sighting_date" name="first_sighting_date" value="{{ default_date }}" required>
+                        <small>Example synthetic date: 2026-12-20</small>
+                    </div>
+                    <div class="field">
+                        <label for="data_status">Data status (required)</label>
+                        <select id="data_status" name="data_status" required>
+                            {% for status in valid_data_statuses %}
+                                <option value="{{ status }}" {% if status == selected_data_status %}selected{% endif %}>{{ status }}</option>
+                            {% endfor %}
+                        </select>
+                        <small>Keep SIMULATED for demonstration data.</small>
+                    </div>
+                </div>
+            </section>
+
+            <section class="form-section">
+                <div class="card-heading">
+                    <div>
+                        <p class="section-kicker">02 / MANDATORY PHOTOGRAPHS</p>
+                        <h2>Upload three photographs</h2>
+                        <p>All three photographs are mandatory. Submissions with fewer than three images are rejected by the server.</p>
+                    </div>
+                </div>
+                <div class="photo-upload-grid">
+                    <div class="photo-box">
+                        <label for="photo_1">Photograph 1 *</label>
+                        <input type="file" id="photo_1" name="photo_1" accept="image/png,image/jpeg,image/webp" required>
+                        <small>PNG, JPG, JPEG, or WEBP (max 10 MB)</small>
+                    </div>
+                    <div class="photo-box">
+                        <label for="photo_2">Photograph 2 *</label>
+                        <input type="file" id="photo_2" name="photo_2" accept="image/png,image/jpeg,image/webp" required>
+                        <small>PNG, JPG, JPEG, or WEBP (max 10 MB)</small>
+                    </div>
+                    <div class="photo-box">
+                        <label for="photo_3">Photograph 3 *</label>
+                        <input type="file" id="photo_3" name="photo_3" accept="image/png,image/jpeg,image/webp" required>
+                        <small>PNG, JPG, JPEG, or WEBP (max 10 MB)</small>
+                    </div>
+                </div>
+            </section>
+
+            <div class="form-actions">
+                <a class="secondary-button" href="{{ url_for('compare_test_sighting', sighting_id=sighting['sighting_id']) }}">← Back to Comparison Result</a>
+                <button type="submit" class="primary-button">Save Temporary Animal Record →</button>
+            </div>
+        </form>
+    </main>
+</body>
+</html>

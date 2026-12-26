@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Temporary Animals | ElephantBook</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        .temp-page { max-width: 1220px; }
+        .temp-warning { margin-bottom: 20px; padding: 14px 18px; border: 2px solid #c28b25; border-radius: 12px; background: #fff3d6; color: #614716; font-weight: 800; }
+        .temp-warning small { display: block; font-weight: 500; margin-top: 4px; }
+        .temp-table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+        .temp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .temp-table th, .temp-table td { padding: 12px 14px; border-bottom: 1px solid #e4e9e2; text-align: left; }
+        .temp-table th { background: #f4f7f3; color: var(--pine); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+        .temp-table tbody tr:last-child td { border-bottom: none; }
+        .temp-badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; white-space: nowrap; }
+        .temp-badge.sim { background: #fff3d6; color: #704e13; }
+        .temp-badge.auth { background: #e3f3e6; color: #215737; }
+        .temp-badge.pending { background: #eceee9; color: #4f5a52; }
+        .temp-badge.eligible { background: #e6f0fb; color: #1d4e89; }
+        .temp-badge.confirmed { background: #dff1e2; color: #215737; }
+        .temp-badge.rejected { background: #fde7e4; color: #8f3227; }
+        .temp-empty { padding: 34px 24px; border: 1px solid var(--line); border-radius: 14px; background: #fff; text-align: center; }
+        .temp-empty h3 { margin: 0 0 8px; color: var(--pine); }
+        .temp-empty p { margin: 0 0 16px; color: var(--muted); }
+    </style>
+</head>
+<body>
+    <aside class="sidebar">
+        <a class="brand" href="{{ url_for('index') }}">
+            <span class="brand-mark">E</span>
+            <span>ElephantBook<small>CONSERVATION INTELLIGENCE</small></span>
+        </a>
+        <nav>
+            <a href="{{ url_for('index') }}"><span class="nav-icon">⌂</span>Dashboard</a>
+            <a href="{{ url_for('add') }}"><span class="nav-icon">＋</span>Add record</a>
+            <a href="{{ url_for('quality_check') }}"><span class="nav-icon">◈</span>Quality workbench</a>
+            <a href="{{ url_for('mock_matching') }}"><span class="nav-icon">⇄</span>Mock Matching</a>
+            <a class="active" href="{{ url_for('temporary_animals_list') }}"><span class="nav-icon">◷</span>Temporary Animals</a>
+        </nav>
+        <div class="sidebar-note">
+            <span class="presence-dot"></span>
+            <div><strong>Field review mode</strong><br>Team Delta · ASIP</div>
+        </div>
+    </aside>
+
+    <main class="main-content temp-page">
+        <div class="temp-warning">
+            TEMPORARY RECORDS — SEPARATE FROM THE CONFIRMED ELEPHANT CATALOGUE
+            <small>{{ catalogue_notice }} Records below never appear in the main catalogue dashboard automatically.</small>
+        </div>
+
+        <header class="topbar">
+            <div>
+                <p class="eyebrow">TASK 4 / NEW-ANIMAL WORKFLOW</p>
+                <h1>Temporary Animals</h1>
+                <p>Track Possible New Individual records, later-day second sightings, and explicit human confirmation decisions.</p>
+            </div>
+            <a class="secondary-button" href="{{ url_for('mock_matching') }}">Go to Mock Matching</a>
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="notice {{ category }}" role="alert">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        {% if temporary_animals %}
+            <div class="temp-table-wrap">
+                <table class="temp-table">
+                    <thead>
+                        <tr>
+                            <th>Temporary Code</th>
+                            <th>First Sighting Date</th>
+                            <th>Source Sighting ID</th>
+                            <th>Follow-up Sightings</th>
+                            <th>Data Status</th>
+                            <th>Confirmation Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in temporary_animals %}
+                            {% set a = item['record'] %}
+                            {% set st_class = 'pending' if a['confirmation_status'] == 'Pending confirmation' else ('eligible' if a['confirmation_status'] == 'Eligible for Human Confirmation' else ('confirmed' if a['confirmation_status'] == 'Confirmed' else 'rejected')) %}
+                            <tr>
+                                <td><strong>{{ a['temporary_code'] }}</strong></td>
+                                <td>{{ a['first_sighting_date'] }}</td>
+                                <td>{{ a['source_sighting_id'] }}</td>
+                                <td>{{ item['sighting_count'] }}</td>
+                                <td><span class="temp-badge {{ 'sim' if a['data_status'] == 'SIMULATED' else 'auth' }}">{{ a['data_status'] }}</span></td>
+                                <td><span class="temp-badge {{ st_class }}">{{ a['confirmation_status'] }}</span></td>
+                                <td>
+                                    <a class="secondary-button" href="{{ url_for('temporary_animal_detail', temporary_code=a['temporary_code']) }}">View Details</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <section class="temp-empty">
+                <h3>No temporary animal records yet</h3>
+                <p>Run a simulated trait comparison on a Ready to Compare sighting. When the result is <strong>Possible New Individual</strong>, use <em>Create Temporary Animal Record</em> to start this workflow.</p>
+                <a class="primary-button" href="{{ url_for('mock_matching') }}">Open Mock Matching Workbench</a>
+            </section>
+        {% endif %}
+    </main>
+</body>
+</html>

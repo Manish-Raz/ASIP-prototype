@@ -14,6 +14,9 @@
         .outcome { padding:18px; border-radius:12px; background:#eaf5eb; color:#245b3b; }
         .outcome.new-individual { background:#fff3d6; color:#704e13; }
         .outcome.insufficient { background:#fff0ed; color:#963c30; }
+        .outcome-action { margin-top:12px; }
+        .temp-create-btn { display:inline-block; padding:9px 15px; border-radius:8px; background:var(--pine); color:#fff; font-weight:800; text-decoration:none; font-size:13px; }
+        .temp-create-btn:hover { background:#1c472f; }
         .candidate-rankings { display:grid; gap:16px; margin-top:22px; }
         .candidate { display:grid; grid-template-columns: 64px 156px 1fr; gap:18px; padding:18px; border:1px solid var(--line); border-radius:14px; background:white; }
         .candidate.top { border:2px solid #719478; box-shadow:0 6px 18px rgba(36,91,59,.12); }
@@ -30,7 +33,48 @@
         .match { color:#245b3b; font-weight:800; }
         .different { color:#963c30; font-weight:800; }
         .not-comparable { color:#7a715c; font-weight:800; }
-        @media(max-width:760px) { .result-summary, .candidate { grid-template-columns:1fr; } .result-summary img { max-width:260px; } .candidate img { width:100%; height:190px; max-width:280px; } .candidate-heading { display:block; } .score { display:inline-block; margin-top:9px; } }
+        .reviewer-section { margin-top:16px; padding:14px 16px; border:1px solid #d7e0d4; border-radius:10px; background:#f8fbf7; }
+        .reviewer-header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+        .reviewer-header h4 { margin:0; font-size:14px; color:var(--pine); }
+        .reviewer-pair-meta { font-size:12px; color:var(--muted); margin:0 0 10px; }
+        .decision-status-pill { display:inline-block; padding:5px 10px; border-radius:999px; font-size:12px; font-weight:800; background:#eceee9; color:#4f5a52; }
+        .decision-status-pill.status-pending-second { background:#fff3d6; color:#704e13; }
+        .decision-status-pill.status-confirmed { background:#dff1e2; color:#215737; }
+        .decision-status-pill.status-not-confirmed { background:#fde7e4; color:#8f3227; }
+        .decision-status-pill.status-inconclusive { background:#f7ebd2; color:#765315; }
+        .reviewer-slots { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin-bottom:12px; }
+        .reviewer-slot { padding:10px 12px; border:1px solid #e0e7dd; border-radius:8px; background:white; font-size:12px; }
+        .reviewer-slot strong { display:block; color:var(--pine); margin-bottom:3px; }
+        .reviewer-slot .slot-empty { color:var(--muted); font-style:italic; }
+        .reviewer-form { display:grid; gap:10px; padding-top:10px; border-top:1px solid #e0e7dd; }
+        .reviewer-form-row { display:grid; grid-template-columns:1fr; gap:6px; }
+        .reviewer-form label { font-size:12px; font-weight:700; color:#2f4034; }
+        .reviewer-form input[type="text"], .reviewer-form textarea { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid #c9d4c6; border-radius:8px; font:inherit; font-size:13px; background:white; }
+        .reviewer-form textarea { min-height:54px; resize:vertical; }
+        .decision-options { display:flex; flex-wrap:wrap; gap:8px; }
+        .decision-option { display:inline-flex; align-items:center; gap:6px; padding:7px 11px; border:1px solid #c9d4c6; border-radius:8px; background:white; cursor:pointer; font-size:12px; font-weight:700; }
+        .decision-option input { margin:0; }
+        .decision-option.confirm { border-color:#9cc2a4; color:#215737; }
+        .decision-option.reject { border-color:#e2b3ad; color:#8f3227; }
+        .decision-option.cant-decide { border-color:#dec287; color:#704e13; }
+        .reviewer-submit-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+        .reviewer-submit-btn { padding:8px 14px; border:none; border-radius:8px; background:var(--pine); color:white; font-weight:700; font-size:13px; cursor:pointer; }
+        .reviewer-submit-btn:disabled { background:#a9b3aa; cursor:not-allowed; }
+        .reviewer-message { margin:0; padding:8px 10px; border-radius:8px; font-size:12px; font-weight:700; display:none; }
+        .reviewer-message.visible { display:block; }
+        .reviewer-message.error { background:#fde7e4; color:#8f3227; border:1px solid #e2b3ad; }
+        .reviewer-message.success { background:#e3f3e6; color:#215737; border:1px solid #9cc2a4; }
+        .reviewer-message.warning { background:#fff3d6; color:#704e13; border:1px solid #dec287; }
+        .reviewer-blocked-box { margin:10px 0 0; padding:10px 12px; border:1px solid #e2b3ad; border-radius:8px; background:#fde7e4; color:#8f3227; font-size:12px; font-weight:700; }
+        .reviewer-identity-note { margin:0; font-size:11px; color:var(--muted); }
+        .reviewer-history { margin-top:12px; padding-top:10px; border-top:1px solid #e0e7dd; }
+        .reviewer-history h5 { margin:0 0 8px; font-size:12px; color:#2f4034; text-transform:uppercase; letter-spacing:.03em; }
+        .history-list { list-style:none; margin:0; padding:0; display:grid; gap:7px; }
+        .history-item { padding:8px 10px; border:1px solid #e4e9e2; border-radius:8px; background:white; font-size:12px; }
+        .history-item-top { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+        .history-comment { margin:4px 0 0; color:#4f5a52; }
+        .history-empty { margin:0; font-size:12px; color:var(--muted); font-style:italic; }
+        @media(max-width:760px) { .result-summary, .candidate, .reviewer-slots { grid-template-columns:1fr; } .result-summary img { max-width:260px; } .candidate img { width:100%; height:190px; max-width:280px; } .candidate-heading { display:block; } .score { display:inline-block; margin-top:9px; } }
     </style>
 </head>
 <body>
@@ -40,6 +84,7 @@
             <a href="{{ url_for('index') }}">Dashboard</a>
             <a href="{{ url_for('quality_check') }}">Quality Workbench</a>
             <a class="active" href="{{ url_for('mock_matching') }}">Mock Matching</a>
+            <a href="{{ url_for('temporary_animals_list') }}">Temporary Animals</a>
         </nav>
     </aside>
 
@@ -66,6 +111,13 @@
         <section class="outcome {% if outcome == 'Possible New Individual' %}new-individual{% elif outcome == 'Insufficient Evidence' %}insufficient{% endif %}">
             <strong>{{ outcome|upper }}</strong>
             <p>{{ outcome_message }}</p>
+            {% if outcome == 'Possible New Individual' %}
+                <p class="outcome-action">
+                    <a class="temp-create-btn" href="{{ url_for('create_temporary_animal_page', sighting_id=sighting['sighting_id']) }}">
+                        Create Temporary Animal Record
+                    </a>
+                </p>
+            {% endif %}
         </section>
 
         <section class="candidate-rankings">
@@ -100,6 +152,127 @@
                                 {% endfor %}
                             </tbody>
                         </table>
+
+                        {% set rev = item['reviewer_summary'] %}
+                        {% set rev_decisions = rev['decisions'] %}
+                        {% set r1 = rev_decisions[0] if rev_decisions|length >= 1 else none %}
+                        {% set r2 = rev_decisions[1] if rev_decisions|length >= 2 else none %}
+                        {% set status_class = {
+                            'Pending review': '',
+                            'Pending second reviewer': 'status-pending-second',
+                            'Confirmed': 'status-confirmed',
+                            'Not confirmed': 'status-not-confirmed',
+                            'Inconclusive': 'status-inconclusive'
+                        }.get(rev['status'], '') %}
+                        <section
+                            class="reviewer-section"
+                            data-sighting-id="{{ sighting['sighting_id'] }}"
+                            data-candidate-id="{{ item['candidate']['elephant_id'] }}"
+                            data-api-url="{{ url_for('reviewer_decisions_api', sighting_id=sighting['sighting_id'], candidate_elephant_id=item['candidate']['elephant_id']) }}"
+                            data-quality-passed="{{ 'true' if quality_gate_passed else 'false' }}"
+                            data-initial-decisions='{{ rev_decisions|tojson }}'
+                        >
+                            <div class="reviewer-header">
+                                <h4>Independent Reviewer Decisions — {{ item['candidate']['elephant_id'] }}</h4>
+                                <span class="decision-status-pill {{ status_class }}" data-role="overall-status">{{ rev['status'] }}</span>
+                            </div>
+                            <p class="reviewer-pair-meta">
+                                Candidate: <strong>{{ item['candidate']['elephant_id'] }}</strong> ·
+                                Simulated score: <strong>{% if item['score'] is not none %}{{ item['score'] }}%{% else %}Insufficient evidence{% endif %}</strong> ·
+                                Sighting quality: <strong>{{ quality_status }}</strong>
+                            </p>
+
+                            <div class="reviewer-slots">
+                                <div class="reviewer-slot" data-role="reviewer-slot-1">
+                                    <strong>Reviewer 1</strong>
+                                    {% if r1 %}
+                                        <span data-role="slot-text">{{ r1['reviewer'] }} — {{ r1['decision'] }}</span>
+                                    {% else %}
+                                        <span class="slot-empty" data-role="slot-text">Waiting for reviewer 1</span>
+                                    {% endif %}
+                                </div>
+                                <div class="reviewer-slot" data-role="reviewer-slot-2">
+                                    <strong>Reviewer 2</strong>
+                                    {% if r2 %}
+                                        <span data-role="slot-text">{{ r2['reviewer'] }} — {{ r2['decision'] }}</span>
+                                    {% else %}
+                                        <span class="slot-empty" data-role="slot-text">Waiting for reviewer 2</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            {% if quality_gate_passed %}
+                                <form class="reviewer-form" data-role="decision-form" novalidate>
+                                    <div class="reviewer-form-row">
+                                        <label for="reviewer-name-{{ loop.index }}">Reviewer identity</label>
+                                        <input
+                                            id="reviewer-name-{{ loop.index }}"
+                                            type="text"
+                                            name="reviewer"
+                                            placeholder="Enter reviewer name (unverified)"
+                                            autocomplete="off"
+                                            required
+                                        >
+                                    </div>
+
+                                    <div class="reviewer-form-row">
+                                        <label>Decision</label>
+                                        <div class="decision-options">
+                                            {% for option in valid_decisions %}
+                                                {% set opt_class = 'confirm' if option == 'Confirm' else ('reject' if option == 'Reject' else 'cant-decide') %}
+                                                <label class="decision-option {{ opt_class }}">
+                                                    <input type="radio" name="decision" value="{{ option }}" required>
+                                                    <span>{{ option }}</span>
+                                                </label>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+
+                                    <div class="reviewer-form-row">
+                                        <label for="reviewer-comment-{{ loop.index }}">Comment (optional)</label>
+                                        <textarea
+                                            id="reviewer-comment-{{ loop.index }}"
+                                            name="comment"
+                                            placeholder="Optional observation about ear notches, scars, tail, or tusks"
+                                        ></textarea>
+                                    </div>
+
+                                    <div class="reviewer-submit-row">
+                                        <button type="submit" class="reviewer-submit-btn" data-role="submit-btn">Submit Decision</button>
+                                        <p class="reviewer-identity-note">{{ identity_note }}</p>
+                                    </div>
+
+                                    <p class="reviewer-message" data-role="form-message" role="status" aria-live="polite"></p>
+                                </form>
+                            {% else %}
+                                <div class="reviewer-blocked-box" data-role="quality-blocked">
+                                    {{ quality_block_reason }}
+                                </div>
+                            {% endif %}
+
+                            <div class="reviewer-history">
+                                <h5>Decision History</h5>
+                                <div data-role="history-container">
+                                    {% if rev_decisions %}
+                                        <ul class="history-list">
+                                            {% for d in rev_decisions %}
+                                                <li class="history-item">
+                                                    <div class="history-item-top">
+                                                        <strong>{{ d['reviewer'] }} — {{ d['decision'] }}</strong>
+                                                        <small>{{ d['submitted_at'] }}</small>
+                                                    </div>
+                                                    {% if d['comment'] %}
+                                                        <p class="history-comment">{{ d['comment'] }}</p>
+                                                    {% endif %}
+                                                </li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% else %}
+                                        <p class="history-empty">No decisions recorded yet.</p>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </section>
                     </div>
                 </article>
             {% endfor %}
@@ -107,5 +280,241 @@
 
         <p style="margin-top:24px"><a class="secondary-button" href="{{ url_for('mock_matching') }}">← Back to Mock Matching Workbench</a></p>
     </main>
+
+    <script>
+        (function () {
+            const STATUS_CLASSES = {
+                "Pending review": "",
+                "Pending second reviewer": "status-pending-second",
+                "Confirmed": "status-confirmed",
+                "Not confirmed": "status-not-confirmed",
+                "Inconclusive": "status-inconclusive"
+            };
+
+            function normaliseReviewer(name) {
+                return String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
+            }
+
+            function setMessage(el, text, kind) {
+                if (!el) return;
+                if (!text) {
+                    el.textContent = "";
+                    el.className = "reviewer-message";
+                    return;
+                }
+                el.textContent = text;
+                el.className = "reviewer-message visible " + kind;
+            }
+
+            function renderSlot(slotEl, entry, emptyLabel) {
+                if (!slotEl) return;
+                const textEl = slotEl.querySelector('[data-role="slot-text"]');
+                if (!textEl) return;
+                if (entry) {
+                    textEl.textContent = entry.reviewer + " — " + entry.decision;
+                    textEl.className = "";
+                } else {
+                    textEl.textContent = emptyLabel;
+                    textEl.className = "slot-empty";
+                }
+            }
+
+            function renderHistory(container, decisions) {
+                container.textContent = "";
+                if (!decisions || !decisions.length) {
+                    const empty = document.createElement("p");
+                    empty.className = "history-empty";
+                    empty.textContent = "No decisions recorded yet.";
+                    container.appendChild(empty);
+                    return;
+                }
+                const list = document.createElement("ul");
+                list.className = "history-list";
+                decisions.forEach(function (entry) {
+                    const li = document.createElement("li");
+                    li.className = "history-item";
+
+                    const top = document.createElement("div");
+                    top.className = "history-item-top";
+
+                    const strong = document.createElement("strong");
+                    strong.textContent = entry.reviewer + " — " + entry.decision;
+
+                    const time = document.createElement("small");
+                    time.textContent = entry.submitted_at || "";
+
+                    top.appendChild(strong);
+                    top.appendChild(time);
+                    li.appendChild(top);
+
+                    if (entry.comment) {
+                        const comment = document.createElement("p");
+                        comment.className = "history-comment";
+                        comment.textContent = entry.comment;
+                        li.appendChild(comment);
+                    }
+
+                    list.appendChild(li);
+                });
+                container.appendChild(list);
+            }
+
+            function initSection(section) {
+                const apiUrl = section.dataset.apiUrl;
+                const statusEl = section.querySelector('[data-role="overall-status"]');
+                const slot1 = section.querySelector('[data-role="reviewer-slot-1"]');
+                const slot2 = section.querySelector('[data-role="reviewer-slot-2"]');
+                const historyContainer = section.querySelector('[data-role="history-container"]');
+                const form = section.querySelector('[data-role="decision-form"]');
+
+                let decisions = [];
+                try {
+                    decisions = JSON.parse(section.dataset.initialDecisions || "[]");
+                } catch (err) {
+                    decisions = [];
+                }
+
+                function hasDuplicate(reviewerName) {
+                    const norm = normaliseReviewer(reviewerName);
+                    if (!norm) return false;
+                    return decisions.some(function (entry) {
+                        return normaliseReviewer(entry.reviewer) === norm;
+                    });
+                }
+
+                function updateSummary(payload) {
+                    decisions = payload.decisions || [];
+                    if (statusEl && payload.status) {
+                        statusEl.textContent = payload.status;
+                        const extra = STATUS_CLASSES[payload.status] || "";
+                        statusEl.className = "decision-status-pill" + (extra ? " " + extra : "");
+                    }
+                    renderSlot(slot1, decisions[0] || null, "Waiting for reviewer 1");
+                    renderSlot(slot2, decisions[1] || null, "Waiting for reviewer 2");
+                    renderHistory(historyContainer, decisions);
+                }
+
+                if (!form) {
+                    return;
+                }
+
+                const reviewerInput = form.querySelector('input[name="reviewer"]');
+                const commentInput = form.querySelector('textarea[name="comment"]');
+                const submitBtn = form.querySelector('[data-role="submit-btn"]');
+                const msgEl = form.querySelector('[data-role="form-message"]');
+                let qualityBlocked = section.dataset.qualityPassed !== "true";
+
+                function syncDuplicateGuard() {
+                    if (qualityBlocked) {
+                        submitBtn.disabled = true;
+                        return;
+                    }
+                    if (hasDuplicate(reviewerInput.value)) {
+                        submitBtn.disabled = true;
+                        setMessage(
+                            msgEl,
+                            "This reviewer has already submitted a decision for this sighting and candidate pair. Duplicate submissions are blocked.",
+                            "warning"
+                        );
+                    } else {
+                        submitBtn.disabled = false;
+                        if (msgEl.classList.contains("warning")) {
+                            setMessage(msgEl, "", "");
+                        }
+                    }
+                }
+
+                reviewerInput.addEventListener("input", syncDuplicateGuard);
+
+                form.addEventListener("submit", async function (event) {
+                    event.preventDefault();
+                    if (qualityBlocked) {
+                        return;
+                    }
+
+                    const reviewer = reviewerInput.value.trim();
+                    const checked = form.querySelector('input[name="decision"]:checked');
+                    const decision = checked ? checked.value : "";
+                    const comment = commentInput.value.trim();
+
+                    if (!reviewer) {
+                        setMessage(msgEl, "Please enter a reviewer identity before submitting.", "error");
+                        reviewerInput.focus();
+                        return;
+                    }
+                    if (hasDuplicate(reviewer)) {
+                        submitBtn.disabled = true;
+                        setMessage(
+                            msgEl,
+                            "This reviewer has already submitted a decision for this sighting and candidate pair. Duplicate submissions are blocked.",
+                            "warning"
+                        );
+                        return;
+                    }
+                    if (!decision) {
+                        setMessage(msgEl, "Please select Confirm, Reject, or Can't decide.", "error");
+                        return;
+                    }
+
+                    submitBtn.disabled = true;
+                    setMessage(msgEl, "", "");
+
+                    try {
+                        const response = await fetch(apiUrl, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                                reviewer: reviewer,
+                                decision: decision,
+                                comment: comment
+                            })
+                        });
+                        const data = await response.json();
+
+                        if (response.status === 201) {
+                            updateSummary(data);
+                            if (checked) checked.checked = false;
+                            commentInput.value = "";
+                            setMessage(
+                                msgEl,
+                                "Decision saved (" + data.status + "). Enter a different reviewer name to record the second decision.",
+                                "success"
+                            );
+                            // Keep button disabled while the same reviewer name stays in the input.
+                            submitBtn.disabled = hasDuplicate(reviewerInput.value);
+                        } else if (response.status === 409) {
+                            setMessage(
+                                msgEl,
+                                data.error || "Duplicate submission blocked: this reviewer has already decided for this candidate.",
+                                "error"
+                            );
+                            submitBtn.disabled = true;
+                            // Refresh authoritative history from the backend.
+                            const refresh = await fetch(apiUrl);
+                            if (refresh.ok) {
+                                updateSummary(await refresh.json());
+                            }
+                        } else if (response.status === 403) {
+                            qualityBlocked = true;
+                            submitBtn.disabled = true;
+                            setMessage(
+                                msgEl,
+                                data.error || "Reviewer decisions are blocked because this sighting is not Ready to Compare.",
+                                "error"
+                            );
+                        } else {
+                            setMessage(msgEl, data.error || "Could not save reviewer decision.", "error");
+                            syncDuplicateGuard();
+                        }
+                    } catch (err) {
+                        setMessage(msgEl, "Network error while saving the decision. Please try again.", "error");
+                        syncDuplicateGuard();
+                    }
+                });
+            }
+
+            document.querySelectorAll(".reviewer-section").forEach(initSection);
+        })();
+    </script>
 </body>
 </html>
