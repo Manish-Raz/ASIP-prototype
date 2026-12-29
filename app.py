@@ -1393,6 +1393,48 @@ def _serialize_reviewer_decision(row):
     }
 
 
+def _get_candidate_quality_gate_state(candidate_elephant_id):
+    """Return authoritative quality-gate status for a catalogue candidate.
+
+    Reuses ``get_eligible_catalogue_candidates`` so a candidate is eligible
+    only when at least one image slot's *latest* review is ``Ready to Compare``
+    with ``matching_allowed == 1``.
+    """
+    eligible = any(
+        row["elephant_id"] == candidate_elephant_id
+        for row in get_eligible_catalogue_candidates()
+    )
+    if eligible:
+        return {
+            "candidate_quality_gate_passed": True,
+            "candidate_quality_status": "Ready to Compare",
+            "candidate_quality_block_reason": None
+        }
+
+    checks = get_quality_checks(candidate_elephant_id)
+    if not checks:
+        latest_status = "Not reviewed"
+        reason = (
+            f"Reviewer decisions blocked: candidate elephant "
+            f"'{candidate_elephant_id}' has not completed a quality review yet. "
+            "Only Ready to Compare candidates can receive reviewer decisions."
+        )
+    else:
+        latest_status = checks[0]["final_status"]
+        reason = (
+            f"Reviewer decisions blocked: candidate elephant "
+            f"'{candidate_elephant_id}' has no eligible Ready to Compare image "
+            f"(latest quality-review status: '{latest_status}'). Only Ready to "
+            "Compare candidates can receive reviewer decisions."
+        )
+
+    return {
+        "candidate_quality_gate_passed": False,
+        "candidate_quality_status": latest_status,
+        "candidate_quality_block_reason": reason
+    }
+
+
 @app.route(
     "/api/test-sightings/<sighting_id>/candidates/<candidate_elephant_id>/decisions",
     methods=["GET", "POST"]
@@ -1400,10 +1442,11 @@ def _serialize_reviewer_decision(row):
 def reviewer_decisions_api(sighting_id, candidate_elephant_id):
     """Record and inspect independent reviewer decisions for a candidate pair.
 
-    Enforces the existing test-sighting quality gate on POST so decisions
-    cannot bypass Ready to Compare status via direct API calls. Because the
-    application does not have reviewer authentication, the reviewer field
-    accepts a manually entered name and must NOT be treated as verified.
+    Enforces BOTH the test-sighting quality gate and the candidate elephant
+    quality gate on POST so decisions cannot bypass Ready to Compare status
+    via direct API calls. Because the application does not have reviewer
+    authentication, the reviewer field accepts a manually entered name and
+    must NOT be treated as verified.
     """
     sighting = get_test_sighting_by_id(sighting_id)
     if sighting is None:
@@ -1416,13 +1459,25 @@ def reviewer_decisions_api(sighting_id, candidate_elephant_id):
         }), 404
 
     gate = _get_test_sighting_quality_gate_state(sighting_id)
+    candidate_gate = _get_candidate_quality_gate_state(candidate_elephant_id)
 
     if request.method == "POST":
         if not gate["quality_gate_passed"]:
             return jsonify({
                 "error": gate["quality_block_reason"],
                 "quality_status": gate["quality_status"],
-                "quality_gate_passed": False
+                "quality_gate_passed": False,
+                "candidate_quality_status": candidate_gate["candidate_quality_status"],
+                "candidate_quality_gate_passed": candidate_gate["candidate_quality_gate_passed"]
+            }), 403
+
+        if not candidate_gate["candidate_quality_gate_passed"]:
+            return jsonify({
+                "error": candidate_gate["candidate_quality_block_reason"],
+                "quality_status": gate["quality_status"],
+                "quality_gate_passed": gate["quality_gate_passed"],
+                "candidate_quality_status": candidate_gate["candidate_quality_status"],
+                "candidate_quality_gate_passed": False
             }), 403
 
         payload = request.get_json(silent=True)
@@ -1467,6 +1522,8 @@ def reviewer_decisions_api(sighting_id, candidate_elephant_id):
             ],
             "quality_status": gate["quality_status"],
             "quality_gate_passed": gate["quality_gate_passed"],
+            "candidate_quality_status": candidate_gate["candidate_quality_status"],
+            "candidate_quality_gate_passed": candidate_gate["candidate_quality_gate_passed"],
             "identity_verified": False,
             "identity_note": UNVERIFIED_IDENTITY_NOTE
         }), 201
@@ -1484,6 +1541,9 @@ def reviewer_decisions_api(sighting_id, candidate_elephant_id):
         "quality_status": gate["quality_status"],
         "quality_gate_passed": gate["quality_gate_passed"],
         "quality_block_reason": gate["quality_block_reason"],
+        "candidate_quality_status": candidate_gate["candidate_quality_status"],
+        "candidate_quality_gate_passed": candidate_gate["candidate_quality_gate_passed"],
+        "candidate_quality_block_reason": candidate_gate["candidate_quality_block_reason"],
         "identity_verified": False,
         "identity_note": UNVERIFIED_IDENTITY_NOTE
     }), 200

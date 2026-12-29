@@ -320,6 +320,7 @@ class ReviewerDecisionBackendTests(unittest.TestCase):
     def test_backend_api_records_blocks_duplicate_and_returns_status(self):
         url = "/api/test-sightings/SIGHT-TEST-001/candidates/CAND-001/decisions"
         self.save_sighting_review("SIGHT-TEST-001", "Ready to Compare")
+        self.save_catalogue_review("CAND-001")
 
         res0 = self.client.get(url)
         self.assertEqual(res0.status_code, 200)
